@@ -3,7 +3,7 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Template App</title>
+        <title>Solprops Home</title>
             @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="bg-gray-50">
@@ -29,7 +29,7 @@
                 </nav>
             @endif
             <div class="flex-1 flex items-center justify-center">
-                <h1 class="text-4xl font-bold text-gray-900">Template App</h1>
+                <h1 class="text-4xl font-bold text-gray-900">Solprops Home</h1>
                 </div>
         </div>
     </body>

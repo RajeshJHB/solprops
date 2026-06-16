@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Auth;
 
 use App\Models\User;
+use App\Rules\Turnstile;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rules\Password;
 
@@ -30,6 +31,14 @@ class RegisterRequest extends FormRequest
                 },
             ],
             'password' => ['required', 'confirmed', Password::defaults()],
+            'cf-turnstile-response' => ['required', new Turnstile],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'cf-turnstile-response.required' => 'Please complete the security check.',
         ];
     }
 }

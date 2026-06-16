@@ -7,63 +7,89 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="bg-gray-50">
-    <nav class="bg-white shadow-sm">
+    <nav class="bg-white border-b border-gray-200/80">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="flex justify-between h-16">
                 <div class="flex items-center">
-                    <div class="relative" id="app-menu-container">
-                        <button id="app-menu-button" class="flex items-center text-xl font-semibold text-gray-900 hover:text-gray-700 focus:outline-none">
+                    <div class="relative" data-dropdown>
+                        <button
+                            type="button"
+                            data-dropdown-trigger
+                            aria-expanded="false"
+                            aria-haspopup="true"
+                            class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-gray-900 transition-colors hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 aria-expanded:bg-gray-100"
+                        >
+                            <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-900 text-white">
+                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                                </svg>
+                            </span>
                             <span>App Menu</span>
-                            <svg id="app-menu-arrow" class="ml-1 h-4 w-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                            </svg>
                         </button>
-                        
-                        <div id="app-menu-dropdown" 
-                             class="absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50 border border-gray-200 hidden">
-                            <a href="#" id="job-1-link" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+
+                        <div
+                            data-dropdown-panel
+                            class="absolute left-0 top-full z-50 mt-2 w-52 origin-top-left scale-95 rounded-xl border border-gray-200/80 bg-white p-1.5 opacity-0 shadow-xl shadow-gray-200/50 transition duration-200 pointer-events-none invisible"
+                        >
+                            <a
+                                href="#"
+                                id="job-1-link"
+                                class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+                            >
                                 Job_1
                             </a>
                         </div>
                     </div>
                 </div>
-                <div class="flex items-center space-x-4">
+
+                <div class="flex items-center gap-2">
                     @auth
-                        <div class="relative" id="user-menu-container">
-                            <button id="user-menu-button" class="flex items-center text-gray-700 hover:text-gray-900 focus:outline-none">
-                                <span>{{ Auth::user()->name }}</span>
-                                <svg id="user-menu-arrow" class="ml-1 h-4 w-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                                </svg>
+                        <div class="relative" data-dropdown>
+                            <button
+                                type="button"
+                                data-dropdown-trigger
+                                aria-expanded="false"
+                                aria-haspopup="true"
+                                class="inline-flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 transition-colors hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 aria-expanded:bg-gray-100"
+                            >
+                                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-semibold text-white">
+                                    {{ strtoupper(substr(Auth::user()->name, 0, 1)) }}
+                                </span>
+                                <span class="max-w-[10rem] truncate text-sm font-medium text-gray-700">{{ Auth::user()->name }}</span>
                             </button>
-                            
-                            <div id="user-menu-dropdown" 
-                                 class="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50 border border-gray-200 hidden">
+
+                            <div
+                                data-dropdown-panel
+                                class="absolute right-0 top-full z-50 mt-2 w-56 origin-top-right scale-95 rounded-xl border border-gray-200/80 bg-white p-1.5 opacity-0 shadow-xl shadow-gray-200/50 transition duration-200 pointer-events-none invisible"
+                            >
                                 @if(Auth::user()->isRoleManager())
-                                    <a href="{{ route('roles.index') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                    <div class="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-400">Admin</div>
+                                    <a href="{{ route('roles.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50">
                                         Manage Roles
                                     </a>
-                                    <a href="{{ route('user-roles.index') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                    <a href="{{ route('user-roles.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50">
                                         Assign Roles
                                     </a>
+                                    <div class="my-1.5 border-t border-gray-100"></div>
                                 @endif
-                                <a href="{{ route('profile.show') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                <a href="{{ route('profile.show') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50">
                                     Profile
                                 </a>
-                                <a href="{{ route('profile.password') }}" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                <a href="{{ route('profile.password') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50">
                                     Password Reset
                                 </a>
+                                <div class="my-1.5 border-t border-gray-100"></div>
                                 <form method="POST" action="{{ route('logout') }}">
                                     @csrf
-                                    <button type="submit" class="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100">
+                                    <button type="submit" class="flex w-full items-center rounded-lg px-3 py-2.5 text-left text-sm font-medium text-red-600 transition-colors hover:bg-red-50">
                                         Logout
                                     </button>
                                 </form>
                             </div>
                         </div>
                     @else
-                        <a href="{{ route('login') }}" class="text-gray-700 hover:text-gray-900">Login</a>
-                        <a href="{{ route('register') }}" class="text-gray-700 hover:text-gray-900">Register</a>
+                        <a href="{{ route('login') }}" class="rounded-lg px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100">Login</a>
+                        <a href="{{ route('register') }}" class="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700">Register</a>
                     @endauth
                 </div>
             </div>
@@ -93,73 +119,67 @@
     </main>
 
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            // App Menu dropdown
-            const appMenuButton = document.getElementById('app-menu-button');
-            const appMenuDropdown = document.getElementById('app-menu-dropdown');
-            const appMenuArrow = document.getElementById('app-menu-arrow');
-            
-            if (appMenuButton && appMenuDropdown) {
-                // Toggle dropdown on button click
-                appMenuButton.addEventListener('click', function(e) {
-                    e.stopPropagation();
-                    const isHidden = appMenuDropdown.classList.contains('hidden');
-                    
-                    if (isHidden) {
-                        appMenuDropdown.classList.remove('hidden');
-                        appMenuArrow.style.transform = 'rotate(180deg)';
-                    } else {
-                        appMenuDropdown.classList.add('hidden');
-                        appMenuArrow.style.transform = 'rotate(0deg)';
-                    }
-                });
-                
-                // Close dropdown when clicking outside
-                document.addEventListener('click', function(e) {
-                    const container = document.getElementById('app-menu-container');
-                    if (container && !container.contains(e.target)) {
-                        appMenuDropdown.classList.add('hidden');
-                        appMenuArrow.style.transform = 'rotate(0deg)';
-                    }
-                });
+        document.addEventListener('DOMContentLoaded', function () {
+            const dropdowns = document.querySelectorAll('[data-dropdown]');
+
+            function closeDropdown(dropdown) {
+                const trigger = dropdown.querySelector('[data-dropdown-trigger]');
+                const panel = dropdown.querySelector('[data-dropdown-panel]');
+
+                trigger?.setAttribute('aria-expanded', 'false');
+                panel?.classList.add('invisible', 'opacity-0', 'scale-95', 'pointer-events-none');
+                panel?.classList.remove('visible', 'opacity-100', 'scale-100', 'pointer-events-auto');
             }
-            
-            // Job_1 link - do nothing when clicked
+
+            function openDropdown(dropdown) {
+                dropdowns.forEach((other) => {
+                    if (other !== dropdown) {
+                        closeDropdown(other);
+                    }
+                });
+
+                const trigger = dropdown.querySelector('[data-dropdown-trigger]');
+                const panel = dropdown.querySelector('[data-dropdown-panel]');
+
+                trigger?.setAttribute('aria-expanded', 'true');
+                panel?.classList.remove('invisible', 'opacity-0', 'scale-95', 'pointer-events-none');
+                panel?.classList.add('visible', 'opacity-100', 'scale-100', 'pointer-events-auto');
+            }
+
+            dropdowns.forEach((dropdown) => {
+                const trigger = dropdown.querySelector('[data-dropdown-trigger]');
+                const panel = dropdown.querySelector('[data-dropdown-panel]');
+
+                trigger?.addEventListener('click', function (event) {
+                    event.stopPropagation();
+                    const isOpen = trigger.getAttribute('aria-expanded') === 'true';
+
+                    if (isOpen) {
+                        closeDropdown(dropdown);
+                    } else {
+                        openDropdown(dropdown);
+                    }
+                });
+            });
+
+            document.addEventListener('click', function (event) {
+                dropdowns.forEach((dropdown) => {
+                    if (!dropdown.contains(event.target)) {
+                        closeDropdown(dropdown);
+                    }
+                });
+            });
+
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape') {
+                    dropdowns.forEach(closeDropdown);
+                }
+            });
+
             const job1Link = document.getElementById('job-1-link');
             if (job1Link) {
-                job1Link.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    // Do nothing as requested
-                });
-            }
-            
-            // User Menu dropdown
-            const userMenuButton = document.getElementById('user-menu-button');
-            const userMenuDropdown = document.getElementById('user-menu-dropdown');
-            const userMenuArrow = document.getElementById('user-menu-arrow');
-            
-            if (userMenuButton && userMenuDropdown) {
-                // Toggle dropdown on button click
-                userMenuButton.addEventListener('click', function(e) {
-                    e.stopPropagation();
-                    const isHidden = userMenuDropdown.classList.contains('hidden');
-                    
-                    if (isHidden) {
-                        userMenuDropdown.classList.remove('hidden');
-                        userMenuArrow.style.transform = 'rotate(180deg)';
-                    } else {
-                        userMenuDropdown.classList.add('hidden');
-                        userMenuArrow.style.transform = 'rotate(0deg)';
-                    }
-                });
-                
-                // Close dropdown when clicking outside
-                document.addEventListener('click', function(e) {
-                    const container = document.getElementById('user-menu-container');
-                    if (container && !container.contains(e.target)) {
-                        userMenuDropdown.classList.add('hidden');
-                        userMenuArrow.style.transform = 'rotate(0deg)';
-                    }
+                job1Link.addEventListener('click', function (event) {
+                    event.preventDefault();
                 });
             }
         });
