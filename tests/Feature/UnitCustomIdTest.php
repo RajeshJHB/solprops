@@ -1,0 +1,112 @@
+<?php
+
+use App\Enums\AppRole;
+use App\Models\Landlord;
+use App\Models\Property;
+use App\Models\PropertyManager;
+use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\Unit;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    foreach (AppRole::cases() as $role) {
+        Role::query()->firstOrCreate(
+            ['number' => $role->value],
+            ['name' => $role->label()]
+        );
+    }
+});
+
+test('rental id is sequential per portfolio and only issued when active', function () {
+    $user = User::factory()->create();
+    $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
+    $portfolio = PropertyManager::factory()->for($user)->create();
+
+    expect(Unit::resolveRentalId($portfolio->id, rentalActive: false, leaseDeactivated: false))->toBeNull()
+        ->and(Unit::resolveRentalId($portfolio->id, rentalActive: true, leaseDeactivated: true))->toBeNull()
+        ->and(Unit::resolveRentalId($portfolio->id, rentalActive: true, leaseDeactivated: false))->toBe('1');
+
+    $portfolio->refresh();
+
+    expect($portfolio->rental_id_sequence)->toBe(1)
+        ->and(Unit::resolveRentalId($portfolio->id, rentalActive: true, leaseDeactivated: false))->toBe('2')
+        ->and(Unit::resolveRentalId($portfolio->id, rentalActive: true, leaseDeactivated: false, existingRentalId: '1'))->toBe('1');
+});
+
+test('rental id is kept until deactivation and a new number is issued on reactivation', function () {
+    $user = User::factory()->create();
+    $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
+    $portfolio = PropertyManager::factory()->for($user)->create();
+    $property = Property::factory()->for($portfolio)->create();
+    $landlord = Landlord::factory()->for($portfolio)->create();
+    $tenant = Tenant::factory()->for($portfolio)->create();
+
+    $unit = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'tenant_id' => $tenant->id,
+        'unit_address' => 'Shop A',
+        'unit_custom_id' => '1',
+        'rental_active' => true,
+        'month_to_month' => true,
+    ]);
+
+    $portfolio->update(['rental_id_sequence' => 1]);
+
+    expect($unit->rentalIdLabel())->toBe('Rental ID 1');
+
+    $this->actingAs($user->fresh(['propertyManager', 'roles']))
+        ->put(route('units.update', $unit), [
+            'property_id' => $property->id,
+            'landlord_id' => $landlord->id,
+            'tenant_id' => $tenant->id,
+            'unit_address' => 'Shop A',
+            'month_to_month' => '1',
+            'lease_deactivated' => '1',
+            'lease_deactivated_on' => '2026-07-10',
+            'lounge' => '1',
+            'kitchen' => '1',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $unit->refresh();
+
+    expect($unit->unit_custom_id)->toBeNull()
+        ->and($unit->lease_deactivated)->toBeTrue();
+
+    $this->actingAs($user)
+        ->put(route('units.update', $unit), [
+            'property_id' => $property->id,
+            'landlord_id' => $landlord->id,
+            'tenant_id' => $tenant->id,
+            'unit_address' => 'Shop A',
+            'month_to_month' => '1',
+            'lease_deactivated' => '0',
+            'lounge' => '1',
+            'kitchen' => '1',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $unit->refresh();
+
+    expect($unit->lease_deactivated)->toBeFalse()
+        ->and($unit->rental_active)->toBeTrue()
+        ->and($unit->unit_custom_id)->toBe('2')
+        ->and($unit->rentalIdLabel())->toBe('Rental ID 2');
+});
+
+test('expired leases keep their rental id until deactivated', function () {
+    expect(Unit::resolveRentalId(
+        propertyManagerId: 1,
+        rentalActive: false,
+        leaseDeactivated: false,
+        existingRentalId: '5',
+    ))->toBe('5');
+});

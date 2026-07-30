@@ -5,9 +5,21 @@ use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\ResetPasswordController;
+use App\Http\Controllers\BankController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\LandlordBankAccountController;
+use App\Http\Controllers\LandlordController;
+use App\Http\Controllers\LicenceController;
+use App\Http\Controllers\PortfolioController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PropertyController;
+use App\Http\Controllers\PropertyDetailsController;
 use App\Http\Controllers\RoleController;
+use App\Http\Controllers\TenantAttachmentController;
+use App\Http\Controllers\TenantController;
+use App\Http\Controllers\TenantPersonController;
+use App\Http\Controllers\UnitController;
+use App\Http\Controllers\UnitLeaseDocumentController;
 use App\Http\Controllers\UserRoleController;
 use Illuminate\Support\Facades\Route;
 
@@ -67,5 +79,37 @@ Route::middleware(['auth', 'verified'])->prefix('user-roles')->name('user-roles.
     Route::get('/', [UserRoleController::class, 'index'])->name('index');
     Route::post('/bulk-update', [UserRoleController::class, 'bulkUpdate'])->name('bulk-update');
     Route::put('/{user}', [UserRoleController::class, 'update'])->name('update');
+    Route::put('/{user}/portfolio', [UserRoleController::class, 'assignPortfolio'])->name('portfolio');
     Route::delete('/{user}', [UserRoleController::class, 'destroy'])->name('destroy');
+});
+
+// Manual licence management (Role Manager only)
+Route::middleware(['auth', 'verified'])->prefix('licences')->name('licences.')->group(function () {
+    Route::get('/', [LicenceController::class, 'index'])->name('index');
+    Route::put('/{propertyManager}', [LicenceController::class, 'update'])->name('update');
+});
+
+// Property Manager portfolio
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::put('portfolio/nickname', [PortfolioController::class, 'updateNickname'])->name('portfolio.nickname');
+    Route::resource('banks', BankController::class)->except(['show', 'create', 'edit']);
+    Route::resource('landlords', LandlordController::class);
+    Route::post('landlords/{landlord}/bank-accounts', [LandlordBankAccountController::class, 'store'])->name('landlords.bank-accounts.store');
+    Route::delete('landlords/{landlord}/bank-accounts/{bankAccount}', [LandlordBankAccountController::class, 'destroy'])->name('landlords.bank-accounts.destroy');
+    Route::resource('properties', PropertyController::class);
+    Route::get('property-details', [PropertyDetailsController::class, 'index'])->name('property-details.index');
+    Route::get('property-details/{property}', [PropertyDetailsController::class, 'show'])->name('property-details.show');
+    Route::resource('units', UnitController::class);
+    Route::post('units/{unit}/lease-documents', [UnitLeaseDocumentController::class, 'store'])->name('units.lease-documents.store');
+    Route::get('units/{unit}/lease-documents/{document}', [UnitLeaseDocumentController::class, 'download'])->name('units.lease-documents.download');
+    Route::get('units/{unit}/lease-documents/{document}/preview', [UnitLeaseDocumentController::class, 'preview'])->name('units.lease-documents.preview');
+    Route::delete('units/{unit}/lease-documents/{document}', [UnitLeaseDocumentController::class, 'destroy'])->name('units.lease-documents.destroy');
+    Route::resource('tenants', TenantController::class);
+    Route::post('tenants/{tenant}/people', [TenantPersonController::class, 'store'])->name('tenants.people.store');
+    Route::put('tenants/{tenant}/people/{person}', [TenantPersonController::class, 'update'])->name('tenants.people.update');
+    Route::delete('tenants/{tenant}/people/{person}', [TenantPersonController::class, 'destroy'])->name('tenants.people.destroy');
+    Route::post('tenants/{tenant}/attachments', [TenantAttachmentController::class, 'store'])->name('tenants.attachments.store');
+    Route::get('tenants/{tenant}/attachments/{attachment}', [TenantAttachmentController::class, 'download'])->name('tenants.attachments.download');
+    Route::get('tenants/{tenant}/attachments/{attachment}/preview', [TenantAttachmentController::class, 'preview'])->name('tenants.attachments.preview');
+    Route::delete('tenants/{tenant}/attachments/{attachment}', [TenantAttachmentController::class, 'destroy'])->name('tenants.attachments.destroy');
 });

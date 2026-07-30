@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Enums\AppRole;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -23,6 +25,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'name',
         'email',
         'password',
+        'active_property_manager_id',
     ];
 
     /**
@@ -53,6 +56,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->belongsToMany(Role::class, 'user_role');
     }
 
+    public function propertyManager(): BelongsTo
+    {
+        return $this->belongsTo(PropertyManager::class, 'active_property_manager_id');
+    }
+
     public function hasRole(int $roleNumber): bool
     {
         return $this->roles()->where('number', $roleNumber)->exists();
@@ -60,7 +68,22 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function isRoleManager(): bool
     {
-        return $this->hasRole(1);
+        return $this->hasRole(AppRole::RoleManager->value);
+    }
+
+    public function isPropertyManager(): bool
+    {
+        return $this->hasRole(AppRole::PropertyManager->value);
+    }
+
+    public function isLandlord(): bool
+    {
+        return $this->hasRole(AppRole::Landlord->value);
+    }
+
+    public function isTenant(): bool
+    {
+        return $this->hasRole(AppRole::Tenant->value);
     }
 
     public function isFirstUser(): bool
@@ -69,36 +92,48 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
-     * Ensure at least one role manager exists.
-     * If no role managers exist, assign Role_1 to the oldest user.
-     * If only one user exists, they automatically become a role manager.
+     * Ensure the configured admin (or at least one verified user) has Role Manager.
      */
     public static function ensureRoleManagerExists(): void
     {
-        $roleManager = Role::where('number', 1)->first();
+        $roleManager = Role::where('number', AppRole::RoleManager->value)->first();
 
         if (! $roleManager) {
-            return; // Role_1 doesn't exist yet, skip
+            return;
+        }
+
+        $adminEmail = config('admin.email');
+
+        if (filled($adminEmail)) {
+            $admin = User::query()
+                ->where('email', $adminEmail)
+                ->whereNotNull('email_verified_at')
+                ->first();
+
+            if ($admin && ! $admin->isRoleManager()) {
+                $admin->roles()->syncWithoutDetaching([$roleManager->id]);
+            }
+
+            if ($admin) {
+                return;
+            }
         }
 
         $verifiedUsers = User::whereNotNull('email_verified_at')->get();
 
-        // If only one user exists, make them a role manager
         if ($verifiedUsers->count() === 1) {
             $user = $verifiedUsers->first();
-            if (! $user->isRoleManager()) {
+            if ($user && ! $user->isRoleManager()) {
                 $user->roles()->syncWithoutDetaching([$roleManager->id]);
             }
 
             return;
         }
 
-        // Check if any role managers exist
         $roleManagers = User::whereHas('roles', function ($query) use ($roleManager) {
             $query->where('roles.id', $roleManager->id);
         })->whereNotNull('email_verified_at')->get();
 
-        // If no role managers exist, assign to oldest user
         if ($roleManagers->isEmpty() && $verifiedUsers->isNotEmpty()) {
             $oldestUser = $verifiedUsers->sortBy('id')->first();
             if ($oldestUser) {

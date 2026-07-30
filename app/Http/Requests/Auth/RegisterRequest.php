@@ -5,6 +5,7 @@ namespace App\Http\Requests\Auth;
 use App\Models\User;
 use App\Rules\Turnstile;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class RegisterRequest extends FormRequest
@@ -16,6 +17,8 @@ class RegisterRequest extends FormRequest
 
     public function rules(): array
     {
+        $turnstileEnabled = filled(config('services.turnstile.secret_key'));
+
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => [
@@ -31,7 +34,16 @@ class RegisterRequest extends FormRequest
                 },
             ],
             'password' => ['required', 'confirmed', Password::defaults()],
-            'cf-turnstile-response' => ['required', new Turnstile],
+            'portfolio_nickname' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('property_managers', 'nickname'),
+            ],
+            'cf-turnstile-response' => [
+                Rule::requiredIf($turnstileEnabled),
+                ...($turnstileEnabled ? [new Turnstile] : []),
+            ],
         ];
     }
 
@@ -39,6 +51,7 @@ class RegisterRequest extends FormRequest
     {
         return [
             'cf-turnstile-response.required' => 'Please complete the security check.',
+            'portfolio_nickname.unique' => 'That portfolio nickname is already taken.',
         ];
     }
 }

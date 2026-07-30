@@ -41,6 +41,7 @@
                     <tr class="bg-gray-100">
                         <th class="px-4 py-2 border-b text-left align-top">User Name</th>
                         <th class="px-4 py-2 border-b text-left align-top">Email</th>
+                        <th class="px-4 py-2 border-b text-left align-top">Active portfolio</th>
                         <th class="px-4 py-2 border-b text-left align-top">Assign Roles</th>
                         <th class="px-4 py-2 border-b text-left align-top">Actions</th>
                     </tr>
@@ -50,6 +51,27 @@
                         <tr>
                             <td class="px-4 py-2 border-b">{{ $user->name }}</td>
                             <td class="px-4 py-2 border-b">{{ $user->email }}</td>
+                            <td class="px-4 py-2 border-b">
+                                <select
+                                    name="users[{{ $user->id }}][active_property_manager_id]"
+                                    class="portfolio-select rounded border border-gray-300 px-2 py-1 text-sm"
+                                    data-user-id="{{ $user->id }}"
+                                    data-original-value="{{ $user->active_property_manager_id }}"
+                                    required
+                                >
+                                    @foreach($portfolios as $portfolio)
+                                        <option
+                                            value="{{ $portfolio->id }}"
+                                            @selected((int) $user->active_property_manager_id === (int) $portfolio->id)
+                                        >
+                                            {{ $portfolio->nickname }}
+                                            @if($portfolio->active_users_count === 0)
+                                                (orphaned)
+                                            @endif
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </td>
                             <td class="px-4 py-2 border-b">
                                 <div class="space-y-2">
                                     @php
@@ -62,10 +84,10 @@
                                             $isCurrentUserRoleManager = $isCurrentUser && $user->isRoleManager();
                                             $isDisabled = $isCurrentUserRoleManager && $isRoleManager;
                                         @endphp
-                                        <label class="flex items-center role-checkbox {{ $isDisabled ? 'opacity-75' : '' }}" 
+                                        <label class="flex items-center role-checkbox {{ $isDisabled ? 'opacity-75' : '' }}"
                                                data-user-id="{{ $user->id }}">
-                                            <input type="checkbox" 
-                                                   name="users[{{ $user->id }}][roles][]" 
+                                            <input type="checkbox"
+                                                   name="users[{{ $user->id }}][roles][]"
                                                    value="{{ $role->id }}"
                                                    data-original-checked="{{ $isChecked ? 'true' : 'false' }}"
                                                    {{ $isChecked ? 'checked' : '' }}
@@ -87,7 +109,7 @@
                                         <span class="text-xs text-gray-500 italic">Cannot delete yourself</span>
                                     </div>
                                 @else
-                                    <button type="button" 
+                                    <button type="button"
                                             class="delete-user-btn bg-red-500 hover:bg-red-700 text-white font-bold py-1 px-3 rounded text-sm"
                                             data-user-id="{{ $user->id }}"
                                             data-user-name="{{ $user->name }}">
@@ -98,7 +120,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="px-4 py-2 text-center text-gray-500">No users found</td>
+                            <td colspan="5" class="px-4 py-2 text-center text-gray-500">No users found</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -135,12 +157,11 @@ document.addEventListener('DOMContentLoaded', function() {
     const backLink = document.getElementById('back-link');
     const deleteModal = document.getElementById('delete-modal');
     const successMessage = document.getElementById('success-message');
-    let deleteForm = null;
 
-    // Track original state
     const originalState = {};
     const checkboxes = document.querySelectorAll('.role-checkbox-input');
-    
+    const portfolioSelects = document.querySelectorAll('.portfolio-select');
+
     checkboxes.forEach(checkbox => {
         const userId = checkbox.closest('.role-checkbox').dataset.userId;
         const roleId = checkbox.value;
@@ -148,38 +169,45 @@ document.addEventListener('DOMContentLoaded', function() {
         originalState[key] = checkbox.dataset.originalChecked === 'true';
     });
 
-    // Function to check if form has unsaved changes and update styling
     function checkForChanges() {
         let hasChanges = false;
-        
+
         checkboxes.forEach(checkbox => {
             if (checkbox.disabled) return;
-            
+
             const userId = checkbox.closest('.role-checkbox').dataset.userId;
             const roleId = checkbox.value;
             const key = `${userId}_${roleId}`;
             const isCurrentlyChecked = checkbox.checked;
             const wasOriginallyChecked = originalState[key];
-            
-            // Apply yellow styling for unsaved changes, blue for saved/original state
+
             if (isCurrentlyChecked !== wasOriginallyChecked) {
                 hasChanges = true;
-                // Yellow styling for unsaved changes
                 checkbox.classList.add('unsaved-changed');
                 checkbox.classList.remove('text-blue-600', 'focus:ring-blue-500');
                 checkbox.classList.add('text-yellow-600', 'focus:ring-yellow-500');
             } else {
-                // Blue styling for saved/original state
                 checkbox.classList.remove('unsaved-changed', 'text-yellow-600', 'focus:ring-yellow-500');
                 checkbox.classList.add('text-blue-600', 'focus:ring-blue-500');
             }
         });
-        
+
+        portfolioSelects.forEach(select => {
+            const original = String(select.dataset.originalValue ?? '');
+            const current = String(select.value ?? '');
+
+            if (current !== original) {
+                hasChanges = true;
+                select.classList.add('border-yellow-500', 'bg-yellow-50');
+            } else {
+                select.classList.remove('border-yellow-500', 'bg-yellow-50');
+            }
+        });
+
         hasUnsavedChanges = hasChanges;
-        
+
         if (hasUnsavedChanges) {
             saveButton.classList.remove('hidden');
-            // Hide success message when new changes are made
             if (successMessage) {
                 successMessage.classList.add('hidden');
             }
@@ -187,18 +215,17 @@ document.addEventListener('DOMContentLoaded', function() {
             saveButton.classList.add('hidden');
         }
     }
-    
-    // Initialize styling on page load
+
     checkForChanges();
 
-    // Track checkbox changes
     checkboxes.forEach(checkbox => {
-        checkbox.addEventListener('change', function() {
-            checkForChanges();
-        });
+        checkbox.addEventListener('change', checkForChanges);
     });
 
-    // Warn before leaving page with unsaved changes
+    portfolioSelects.forEach(select => {
+        select.addEventListener('change', checkForChanges);
+    });
+
     window.addEventListener('beforeunload', function(e) {
         if (hasUnsavedChanges) {
             e.preventDefault();
@@ -207,7 +234,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    // Handle link clicks
     backLink.addEventListener('click', function(e) {
         if (hasUnsavedChanges) {
             if (!confirm('You have unsaved changes. Are you sure you want to leave?')) {
@@ -218,20 +244,18 @@ document.addEventListener('DOMContentLoaded', function() {
         hasUnsavedChanges = false;
     });
 
-    // Handle form submission - clear unsaved changes flag
     form.addEventListener('submit', function() {
         hasUnsavedChanges = false;
         saveButton.disabled = true;
         saveButton.textContent = 'Saving...';
     });
 
-    // Handle delete user button clicks
     document.querySelectorAll('.delete-user-btn').forEach(button => {
         button.addEventListener('click', function() {
             const userId = this.dataset.userId;
             const userName = this.dataset.userName;
             const deleteFormAction = '{{ route("user-roles.destroy", ":id") }}'.replace(':id', userId);
-            
+
             document.getElementById('delete-user-name').textContent = userName;
             document.getElementById('delete-user-form').action = deleteFormAction;
             deleteModal.classList.remove('hidden');
@@ -239,13 +263,11 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // Handle cancel delete
     document.getElementById('cancel-delete').addEventListener('click', function() {
         deleteModal.classList.add('hidden');
         deleteModal.classList.remove('flex');
     });
 
-    // Close modal when clicking outside
     deleteModal.addEventListener('click', function(e) {
         if (e.target === deleteModal) {
             deleteModal.classList.add('hidden');
@@ -256,13 +278,11 @@ document.addEventListener('DOMContentLoaded', function() {
 </script>
 
 <style>
-    /* Yellow checkbox styling for unsaved changes */
     input.role-checkbox-input.unsaved-changed:checked {
         accent-color: #eab308;
         background-color: #fef08a;
     }
-    
-    /* Blue checkbox styling for saved/original state */
+
     input.role-checkbox-input:checked:not(.unsaved-changed) {
         accent-color: #2563eb;
     }

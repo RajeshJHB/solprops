@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\LicenceTier;
+use Database\Factories\PropertyManagerFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class PropertyManager extends Model
+{
+    /** @use HasFactory<PropertyManagerFactory> */
+    use HasFactory;
+
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        'user_id',
+        'display_name',
+        'nickname',
+        'licence_tier',
+        'max_properties',
+        'rental_id_sequence',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'licence_tier' => LicenceTier::class,
+            'max_properties' => 'integer',
+            'rental_id_sequence' => 'integer',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function activeUsers(): HasMany
+    {
+        return $this->hasMany(User::class, 'active_property_manager_id');
+    }
+
+    public function banks(): HasMany
+    {
+        return $this->hasMany(Bank::class);
+    }
+
+    public function landlords(): HasMany
+    {
+        return $this->hasMany(Landlord::class);
+    }
+
+    public function properties(): HasMany
+    {
+        return $this->hasMany(Property::class);
+    }
+
+    public function tenants(): HasMany
+    {
+        return $this->hasMany(Tenant::class);
+    }
+
+    public function units(): HasMany
+    {
+        return $this->hasMany(Unit::class);
+    }
+
+    public function isUnlimited(): bool
+    {
+        return $this->max_properties === null;
+    }
+
+    public function canAddProperty(int $currentPropertyCount): bool
+    {
+        if ($this->isUnlimited()) {
+            return true;
+        }
+
+        return $currentPropertyCount < (int) $this->max_properties;
+    }
+
+    public function applyLicence(LicenceTier $tier): void
+    {
+        $this->licence_tier = $tier;
+        $this->max_properties = $tier->maxProperties();
+        $this->save();
+    }
+
+    public function licenceLabel(): string
+    {
+        return $this->licence_tier?->label() ?? LicenceTier::default()->label();
+    }
+
+    public function claimNextRentalId(): int
+    {
+        return (int) $this->newQuery()->getConnection()->transaction(function (): int {
+            /** @var self $portfolio */
+            $portfolio = static::query()
+                ->whereKey($this->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $portfolio->rental_id_sequence = ((int) $portfolio->rental_id_sequence) + 1;
+            $portfolio->save();
+
+            $this->rental_id_sequence = $portfolio->rental_id_sequence;
+
+            return $portfolio->rental_id_sequence;
+        });
+    }
+
+    public function isOrphaned(): bool
+    {
+        return $this->activeUsers()->doesntExist();
+    }
+}

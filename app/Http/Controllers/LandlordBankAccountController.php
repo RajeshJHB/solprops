@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Controllers\Concerns\ResolvesPortfolio;
+use App\Http\Middleware\EnsurePropertyManager;
+use App\Http\Requests\LandlordBankAccountStoreRequest;
+use App\Models\Landlord;
+use App\Models\LandlordBankAccount;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controllers\HasMiddleware;
+
+class LandlordBankAccountController extends Controller implements HasMiddleware
+{
+    use ResolvesPortfolio;
+
+    public static function middleware(): array
+    {
+        return [
+            'auth',
+            'verified',
+            EnsurePropertyManager::class,
+        ];
+    }
+
+    public function store(LandlordBankAccountStoreRequest $request, Landlord $landlord): RedirectResponse
+    {
+        $this->ensurePortfolioOwns($this->portfolio($request), $landlord->property_manager_id);
+
+        $landlord->bankAccounts()->create($request->validated());
+
+        return redirect()->route('landlords.show', $landlord)->with('success', 'Bank account added.');
+    }
+
+    public function destroy(Request $request, Landlord $landlord, LandlordBankAccount $bankAccount): RedirectResponse
+    {
+        $this->ensurePortfolioOwns($this->portfolio($request), $landlord->property_manager_id);
+        abort_unless($bankAccount->landlord_id === $landlord->id, 404);
+
+        $bankAccount->delete();
+
+        return redirect()->route('landlords.show', $landlord)->with('success', 'Bank account removed.');
+    }
+}
