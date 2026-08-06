@@ -5,10 +5,37 @@
 @section('content')
 <div class="mx-auto max-w-3xl space-y-6">
     <div class="rounded-lg border border-slate-200 bg-white p-6">
-        <h1 class="mb-2 text-2xl font-bold text-slate-900">
-            {{ $unit->property->unit_configuration === \App\Enums\UnitConfiguration::Single ? 'Single unit details' : 'Edit unit' }}
-        </h1>
-        <p class="mb-6 text-sm text-slate-600">{{ $unit->property->building_name }} ({{ $unit->property->building_nick_name }})</p>
+        @php
+            $headerStatus = $unit->currentLeaseStatus();
+            $headerStatusLabel = $unit->leaseStatusLabel();
+            $headerStatusClasses = match ($headerStatus) {
+                'active' => 'bg-emerald-100 text-emerald-800',
+                'expired' => 'bg-red-100 text-red-800',
+                'upcoming' => 'bg-amber-100 text-amber-800',
+                default => 'bg-slate-200 text-slate-700',
+            };
+        @endphp
+        <div class="mb-2 flex flex-wrap items-center gap-3">
+            <h1 class="text-2xl font-bold text-slate-900">
+                @if($unit->property->unit_configuration === \App\Enums\UnitConfiguration::Single)
+                    Single unit lease
+                @else
+                    {{ $unit->displayName() }}
+                @endif
+            </h1>
+            <span
+                data-rental-status
+                data-status="{{ $headerStatus }}"
+                class="inline-flex rounded-full px-3 py-1 text-sm font-semibold {{ $headerStatusClasses }}"
+            >
+                {{ $headerStatusLabel }}
+            </span>
+        </div>
+        <p class="mb-6 text-sm text-slate-600">
+            {{ $unit->property->building_name }} ({{ $unit->property->building_nick_name }})
+            · {{ $unit->rentalIdLabel() }}
+            · Lease status: {{ $headerStatusLabel }}
+        </p>
 
         @if(session('success'))
             <div class="mb-4 rounded border border-cyan-200 bg-brand-soft px-4 py-3 text-sm">{{ session('success') }}</div>
@@ -17,6 +44,13 @@
             <div class="mb-4 rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{{ session('error') }}</div>
         @endif
 
+        <form id="deactivate-lease" method="POST" action="{{ route('units.deactivate', $unit) }}" class="hidden">
+            @csrf
+            <input type="hidden" name="lease_deactivated_on" id="deactivate-lease-date" value="">
+            <input type="hidden" name="lease_end_reason" id="deactivate-lease-reason" value="">
+            <input type="hidden" name="premature_confirmed" id="deactivate-premature-confirmed" value="0">
+        </form>
+
         <form method="POST" action="{{ route('units.update', $unit) }}" enctype="multipart/form-data" class="space-y-4">
             @csrf
             @method('PUT')
@@ -24,7 +58,11 @@
                 'unit' => $unit,
                 'lockProperty' => true,
                 'property' => $unit->property,
-                'backUrl' => route('property-details.show', $unit->property),
+                'leaseMode' => $leaseMode ?? 'view',
+                // Single-unit Property Details deep-links back to this edit page, so exit to the buildings list.
+                'backUrl' => $unit->property->unit_configuration === \App\Enums\UnitConfiguration::Single
+                    ? route('property-details.index')
+                    : route('property-details.show', $unit->property),
                 'backLabel' => 'Back',
             ])
         </form>
@@ -45,6 +83,10 @@
     <form id="delete-unit" method="POST" action="{{ route('units.destroy', $unit) }}" class="hidden">
         @csrf
         @method('DELETE')
+    </form>
+
+    <form id="start-new-lease" method="POST" action="{{ route('units.start-new-lease', $unit) }}" class="hidden">
+        @csrf
     </form>
 </div>
 

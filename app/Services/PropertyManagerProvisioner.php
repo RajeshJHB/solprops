@@ -47,7 +47,7 @@ class PropertyManagerProvisioner
                 'display_name' => $user->name,
                 'nickname' => $resolvedNickname,
                 'licence_tier' => $tier,
-                'max_properties' => $tier->maxProperties(),
+                'max_properties' => $tier->maxActiveRentals(),
             ]);
 
             $this->portfolioAssigner->assign($user, $portfolio);

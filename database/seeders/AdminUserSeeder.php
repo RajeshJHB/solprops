@@ -64,14 +64,14 @@ class AdminUserSeeder extends Seeder
                 'display_name' => $name,
                 'nickname' => $nickname,
                 'licence_tier' => $tier,
-                'max_properties' => $tier->maxProperties(),
+                'max_properties' => $tier->maxActiveRentals(),
             ]);
         } else {
             $portfolio->forceFill([
                 'user_id' => $portfolio->user_id ?: $user->id,
                 'display_name' => $portfolio->display_name ?: $name,
                 'licence_tier' => $portfolio->licence_tier ?? $tier,
-                'max_properties' => $portfolio->max_properties ?? $tier->maxProperties(),
+                'max_properties' => $portfolio->max_properties ?? $tier->maxActiveRentals(),
             ])->save();
         }
 

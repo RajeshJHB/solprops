@@ -33,7 +33,10 @@
             <ul class="space-y-1 text-sm">
                 @forelse($tenant->units as $unit)
                     <li>
-                        <a href="{{ route('units.show', $unit) }}" class="text-brand-hover hover:underline">{{ $unit->unit_custom_id ? $unit->rentalIdLabel() : 'Unit' }}</a>
+                        <a href="{{ route('units.show', $unit) }}" class="text-brand-hover hover:underline">{{ $unit->displayName() }}</a>
+                        @if($unit->unit_custom_id)
+                            · {{ $unit->rentalIdLabel() }}
+                        @endif
                         · {{ $unit->property->building_nick_name }}
                     </li>
                 @empty

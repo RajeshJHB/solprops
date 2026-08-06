@@ -4,10 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsureRoleManager;
 use App\Http\Requests\UserPortfolioAssignRequest;
-use App\Models\PropertyManager;
+use App\Models\RentalPortfolio;
 use App\Models\Role;
 use App\Models\User;
-use App\Support\PortfolioAssigner;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -26,29 +25,32 @@ class UserRoleController extends Controller implements HasMiddleware
 
     public function index(): View
     {
-        $users = User::with(['roles', 'propertyManager'])
+        $users = User::with(['roles', 'rentalPortfolios', 'activeRentalPortfolio'])
             ->whereNotNull('email_verified_at')
             ->orderBy('name')
             ->get();
         $roles = Role::orderBy('number')->get();
-        $portfolios = PropertyManager::query()
-            ->withCount('activeUsers')
-            ->orderBy('nickname')
-            ->get();
 
-        return view('user-roles.index', compact('users', 'roles', 'portfolios'));
+        return view('user-roles.index', compact('users', 'roles'));
     }
 
     public function assignPortfolio(
         UserPortfolioAssignRequest $request,
         User $user,
-        PortfolioAssigner $assigner,
     ): RedirectResponse {
-        $portfolio = PropertyManager::query()->findOrFail(
-            $request->validated('active_property_manager_id')
-        );
+        $portfolioId = $request->validated('active_rental_portfolio_id');
 
-        $assigner->assign($user, $portfolio);
+        if ($portfolioId === null || $portfolioId === '') {
+            $user->forceFill(['active_rental_portfolio_id' => null])->save();
+        } else {
+            abort_unless(
+                $user->rentalPortfolios()->whereKey($portfolioId)->exists(),
+                422,
+                'That rental portfolio is not allocated to this user.'
+            );
+
+            $user->forceFill(['active_rental_portfolio_id' => $portfolioId])->save();
+        }
 
         return redirect()
             ->route('user-roles.index')
@@ -84,21 +86,21 @@ class UserRoleController extends Controller implements HasMiddleware
         return redirect()->route('user-roles.index')->with('success', 'User roles updated successfully.');
     }
 
-    public function bulkUpdate(Request $request, PortfolioAssigner $assigner): RedirectResponse
+    public function bulkUpdate(Request $request): RedirectResponse
     {
         $request->validate([
             'users' => ['required', 'array'],
             'users.*' => ['array'],
             'users.*.roles' => ['nullable', 'array'],
             'users.*.roles.*' => ['exists:roles,id'],
-            'users.*.active_property_manager_id' => ['nullable', 'integer', 'exists:property_managers,id'],
+            'users.*.active_rental_portfolio_id' => ['nullable', 'integer', 'exists:rental_portfolios,id'],
         ]);
 
         $roleManager = Role::where('number', 1)->first();
         $currentUserId = auth()->id();
 
         foreach ($request->users as $userId => $userData) {
-            $user = User::find($userId);
+            $user = User::with('rentalPortfolios')->find($userId);
 
             if (! $user) {
                 continue;
@@ -124,11 +126,19 @@ class UserRoleController extends Controller implements HasMiddleware
 
             $user->roles()->sync($requestedRoles);
 
-            if (! empty($userData['active_property_manager_id'])) {
-                $portfolio = PropertyManager::query()->find($userData['active_property_manager_id']);
+            if (array_key_exists('active_rental_portfolio_id', $userData)) {
+                $portfolioId = $userData['active_rental_portfolio_id'];
 
-                if ($portfolio) {
-                    $assigner->assign($user, $portfolio);
+                if ($portfolioId === null || $portfolioId === '') {
+                    $user->forceFill(['active_rental_portfolio_id' => null])->save();
+                } else {
+                    $allowed = $user->rentalPortfolios->contains(
+                        fn (RentalPortfolio $portfolio): bool => (int) $portfolio->id === (int) $portfolioId
+                    );
+
+                    if ($allowed) {
+                        $user->forceFill(['active_rental_portfolio_id' => (int) $portfolioId])->save();
+                    }
                 }
             }
         }

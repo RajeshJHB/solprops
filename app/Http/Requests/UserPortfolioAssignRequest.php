@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -18,11 +19,15 @@ class UserPortfolioAssignRequest extends FormRequest
      */
     public function rules(): array
     {
+        /** @var User $target */
+        $target = $this->route('user');
+
         return [
-            'active_property_manager_id' => [
-                'required',
+            'active_rental_portfolio_id' => [
+                'nullable',
                 'integer',
-                Rule::exists('property_managers', 'id'),
+                Rule::exists('rental_portfolio_user', 'rental_portfolio_id')
+                    ->where(fn ($query) => $query->where('user_id', $target->id)),
             ],
         ];
     }

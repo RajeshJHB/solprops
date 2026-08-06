@@ -73,24 +73,49 @@ class PropertyManager extends Model
         return $this->hasMany(Unit::class);
     }
 
+    public function unitLeases(): HasMany
+    {
+        return $this->hasMany(UnitLease::class);
+    }
+
+    public function rentalPortfolios(): HasMany
+    {
+        return $this->hasMany(RentalPortfolio::class);
+    }
+
     public function isUnlimited(): bool
     {
         return $this->max_properties === null;
     }
 
-    public function canAddProperty(int $currentPropertyCount): bool
+    public function activeRentalCount(): int
+    {
+        return $this->unitLeases()
+            ->where('rental_active', true)
+            ->where('lease_deactivated', false)
+            ->count();
+    }
+
+    public function canAddActiveRental(?int $currentActiveCount = null): bool
     {
         if ($this->isUnlimited()) {
             return true;
         }
 
-        return $currentPropertyCount < (int) $this->max_properties;
+        $currentActiveCount ??= $this->activeRentalCount();
+
+        return $currentActiveCount < (int) $this->max_properties;
+    }
+
+    public function canAddProperty(int $currentPropertyCount): bool
+    {
+        return true;
     }
 
     public function applyLicence(LicenceTier $tier): void
     {
         $this->licence_tier = $tier;
-        $this->max_properties = $tier->maxProperties();
+        $this->max_properties = $tier->maxActiveRentals();
         $this->save();
     }
 
@@ -108,9 +133,21 @@ class PropertyManager extends Model
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $portfolio->rental_id_sequence = ((int) $portfolio->rental_id_sequence) + 1;
-            $portfolio->save();
+            do {
+                $portfolio->rental_id_sequence = ((int) $portfolio->rental_id_sequence) + 1;
+                $candidate = (string) $portfolio->rental_id_sequence;
+            } while (
+                Unit::query()
+                    ->where('property_manager_id', $portfolio->id)
+                    ->where('unit_custom_id', $candidate)
+                    ->exists()
+                || UnitLease::query()
+                    ->where('property_manager_id', $portfolio->id)
+                    ->where('rental_id', $candidate)
+                    ->exists()
+            );
 
+            $portfolio->save();
             $this->rental_id_sequence = $portfolio->rental_id_sequence;
 
             return $portfolio->rental_id_sequence;

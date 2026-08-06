@@ -45,7 +45,9 @@
                                 @if(Auth::user()->isPropertyManager())
                                     <div class="my-1.5 border-t border-slate-100"></div>
                                     <a href="{{ route('properties.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Properties</a>
-                                    <a href="{{ route('property-details.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Property Details</a>
+                                    <div class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Property Details</div>
+                                    <a href="{{ route('property-details.index') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Buildings</a>
+                                    <a href="{{ route('property-details.rental-ids') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Rental ID</a>
                                     <a href="{{ route('landlords.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Landlords</a>
                                     <a href="{{ route('tenants.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Tenants</a>
                                     <a href="{{ route('banks.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Banks</a>
@@ -85,6 +87,9 @@
                                     </a>
                                     <a href="{{ route('licences.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
                                         Licences
+                                    </a>
+                                    <a href="{{ route('rental-portfolios.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
+                                        Rental portfolios
                                     </a>
                                     <div class="my-1.5 border-t border-slate-100"></div>
                                 @endif

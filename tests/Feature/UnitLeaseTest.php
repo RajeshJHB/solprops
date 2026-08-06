@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\AppRole;
+use App\Enums\LeaseEndReason;
 use App\Enums\UnitConfiguration;
 use App\Models\Landlord;
 use App\Models\Property;
@@ -72,6 +73,7 @@ test('month to month lease marks the unit active and stores lease documents', fu
             'landlord_id' => $landlord->id,
             'tenant_id' => $tenant->id,
             'month_to_month' => '1',
+            'month_to_month_start_date' => '2026-07-01',
             'lease_documents' => [$fileA, $fileB],
         ])
         ->assertRedirect();
@@ -80,6 +82,9 @@ test('month to month lease marks the unit active and stores lease documents', fu
 
     expect($unit->rental_active)->toBeTrue()
         ->and($unit->month_to_month)->toBeTrue()
+        ->and($unit->month_to_month_start_date?->format('Y-m-d'))->toBe('2026-07-01')
+        ->and($unit->lease_start_date)->toBeNull()
+        ->and($unit->lease_end_date)->toBeNull()
         ->and($unit->leaseDocuments)->toHaveCount(2)
         ->and($unit->unit_custom_id)->toBe('1')
         ->and($unit->rentalIdLabel())->toBe('Rental ID 1');
@@ -131,12 +136,13 @@ test('active lease requires tenant and unit address', function () {
             'property_id' => $property->id,
             'landlord_id' => $landlord->id,
             'month_to_month' => '1',
+            'month_to_month_start_date' => '2026-07-01',
         ])
         ->assertRedirect(route('units.create', ['property_id' => $property->id]))
         ->assertSessionHasErrors(['tenant_id', 'unit_address']);
 });
 
-test('month to month reactivates an expired lease that still has both dates', function () {
+test('expired fixed term can continue on a separate month to month start date', function () {
     Carbon::setTestNow(Carbon::parse('2026-08-15'));
 
     [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
@@ -156,22 +162,28 @@ test('month to month reactivates an expired lease that still has both dates', fu
             'lease_start_date' => '2025-01-01',
             'lease_end_date' => '2026-07-31',
             'month_to_month' => '1',
+            'month_to_month_start_date' => '2026-08-01',
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
-    expect($unit->fresh()->month_to_month)->toBeTrue()
-        ->and($unit->fresh()->rental_active)->toBeTrue()
-        ->and($unit->fresh()->currentLeaseStatus())->toBe('active');
+    $unit->refresh();
+
+    expect($unit->month_to_month)->toBeTrue()
+        ->and($unit->lease_start_date?->format('Y-m-d'))->toBe('2025-01-01')
+        ->and($unit->lease_end_date?->format('Y-m-d'))->toBe('2026-07-31')
+        ->and($unit->month_to_month_start_date?->format('Y-m-d'))->toBe('2026-08-01')
+        ->and($unit->rental_active)->toBeTrue()
+        ->and($unit->currentLeaseStatus())->toBe('active');
 
     Carbon::setTestNow();
 });
 
-test('month to month reactivates even when only a start date remains from an expired lease', function () {
+test('month to month alone can activate without fixed term dates', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
 
     $unit = createLeaseUnit($portfolio, $property, $landlord, $tenant, [
-        'lease_start_date' => '2025-01-01',
+        'lease_start_date' => null,
         'lease_end_date' => null,
         'month_to_month' => false,
         'rental_active' => false,
@@ -182,13 +194,15 @@ test('month to month reactivates even when only a start date remains from an exp
             'property_id' => $property->id,
             'landlord_id' => $landlord->id,
             'tenant_id' => $tenant->id,
-            'lease_start_date' => '2025-01-01',
+            'lease_start_date' => '',
             'lease_end_date' => '',
             'month_to_month' => '1',
+            'month_to_month_start_date' => '2026-07-01',
         ])
         ->assertRedirect();
 
     expect($unit->fresh()->month_to_month)->toBeTrue()
+        ->and($unit->fresh()->month_to_month_start_date?->format('Y-m-d'))->toBe('2026-07-01')
         ->and($unit->fresh()->rental_active)->toBeTrue()
         ->and($unit->fresh()->currentLeaseStatus())->toBe('active');
 });
@@ -202,7 +216,19 @@ test('expired leases are labelled expired and inactive', function () {
     Carbon::setTestNow();
 });
 
-test('deactivating a lease forces inactive status and clears month to month', function () {
+test('month to month is upcoming before its start date and active on or after', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-15'));
+
+    expect(Unit::leaseStatus(true, null, null, monthToMonthStartDate: '2026-08-01'))->toBe('upcoming')
+        ->and(Unit::isLeaseActive(true, null, null, monthToMonthStartDate: '2026-08-01'))->toBeFalse()
+        ->and(Unit::leaseStatus(true, null, null, monthToMonthStartDate: '2026-07-01'))->toBe('active')
+        ->and(Unit::isLeaseActive(true, null, null, monthToMonthStartDate: '2026-07-01'))->toBeTrue()
+        ->and(Unit::leaseStatus(true, null, null))->toBe('inactive');
+
+    Carbon::setTestNow();
+});
+
+test('deactivating a lease forces inactive status without clearing month to month', function () {
     Carbon::setTestNow(Carbon::parse('2026-07-15'));
 
     [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
@@ -211,21 +237,16 @@ test('deactivating a lease forces inactive status and clears month to month', fu
         'lease_start_date' => '2026-07-01',
         'lease_end_date' => '2026-12-31',
         'month_to_month' => true,
+        'month_to_month_start_date' => '2026-07-01',
         'rental_active' => true,
         'unit_custom_id' => '1',
     ]);
     $portfolio->update(['rental_id_sequence' => 1]);
 
     $this->actingAs($user)
-        ->put(route('units.update', $unit), [
-            'property_id' => $property->id,
-            'landlord_id' => $landlord->id,
-            'tenant_id' => $tenant->id,
-            'lease_start_date' => '2026-07-01',
-            'lease_end_date' => '2026-12-31',
-            'month_to_month' => '1',
-            'lease_deactivated' => '1',
+        ->post(route('units.deactivate', $unit), [
             'lease_deactivated_on' => '2026-07-10',
+            'lease_end_reason' => LeaseEndReason::MonthToMonthEnded->value,
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors();
@@ -234,10 +255,11 @@ test('deactivating a lease forces inactive status and clears month to month', fu
 
     expect($unit->lease_deactivated)->toBeTrue()
         ->and($unit->lease_deactivated_on?->format('Y-m-d'))->toBe('2026-07-10')
-        ->and($unit->month_to_month)->toBeFalse()
+        ->and($unit->month_to_month)->toBeTrue()
+        ->and($unit->month_to_month_start_date?->format('Y-m-d'))->toBe('2026-07-01')
         ->and($unit->rental_active)->toBeFalse()
         ->and($unit->currentLeaseStatus())->toBe('inactive')
-        ->and($unit->unit_custom_id)->toBeNull();
+        ->and($unit->unit_custom_id)->toBe('1');
 
     Carbon::setTestNow();
 });
@@ -247,25 +269,22 @@ test('deactivation requires a deactivation date', function () {
 
     $unit = createLeaseUnit($portfolio, $property, $landlord, $tenant, [
         'month_to_month' => true,
+        'month_to_month_start_date' => '2026-07-01',
         'rental_active' => true,
         'unit_custom_id' => '1',
     ]);
 
     $this->actingAs($user)
         ->from(route('units.edit', $unit))
-        ->put(route('units.update', $unit), [
-            'property_id' => $property->id,
-            'landlord_id' => $landlord->id,
-            'tenant_id' => $tenant->id,
-            'month_to_month' => '1',
-            'lease_deactivated' => '1',
+        ->post(route('units.deactivate', $unit), [
             'lease_deactivated_on' => '',
+            'lease_end_reason' => LeaseEndReason::MonthToMonthEnded->value,
         ])
         ->assertRedirect(route('units.edit', $unit))
         ->assertSessionHasErrors('lease_deactivated_on');
 });
 
-test('clearing deactivation restores date based lease status', function () {
+test('renewing a deactivated lease restores date based lease status', function () {
     Carbon::setTestNow(Carbon::parse('2026-07-15'));
 
     [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
@@ -276,6 +295,7 @@ test('clearing deactivation restores date based lease status', function () {
         'month_to_month' => false,
         'lease_deactivated' => true,
         'lease_deactivated_on' => '2026-07-10',
+        'lease_end_reason' => LeaseEndReason::PrematureCancellation,
         'rental_active' => false,
         'unit_custom_id' => null,
     ]);
@@ -285,9 +305,9 @@ test('clearing deactivation restores date based lease status', function () {
             'property_id' => $property->id,
             'landlord_id' => $landlord->id,
             'tenant_id' => $tenant->id,
+            'renewing' => '1',
             'lease_start_date' => '2026-07-01',
             'lease_end_date' => '2026-12-31',
-            'lease_deactivated' => '0',
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors();
@@ -296,10 +316,30 @@ test('clearing deactivation restores date based lease status', function () {
 
     expect($unit->lease_deactivated)->toBeFalse()
         ->and($unit->lease_deactivated_on)->toBeNull()
+        ->and($unit->lease_end_reason)->toBeNull()
         ->and($unit->rental_active)->toBeTrue()
         ->and($unit->currentLeaseStatus())->toBe('active')
         ->and($unit->unit_custom_id)->toBe('1')
         ->and($unit->rentalIdLabel())->toBe('Rental ID 1');
 
     Carbon::setTestNow();
+});
+
+test('month to month requires its own start date', function () {
+    [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
+    $unit = createLeaseUnit($portfolio, $property, $landlord, $tenant);
+
+    $this->actingAs($user)
+        ->from(route('units.edit', $unit))
+        ->put(route('units.update', $unit), [
+            'property_id' => $property->id,
+            'landlord_id' => $landlord->id,
+            'tenant_id' => $tenant->id,
+            'month_to_month' => '1',
+            'month_to_month_start_date' => '',
+            'lease_start_date' => '2026-07-01',
+            'lease_end_date' => '2026-12-31',
+        ])
+        ->assertRedirect(route('units.edit', $unit))
+        ->assertSessionHasErrors('month_to_month_start_date');
 });

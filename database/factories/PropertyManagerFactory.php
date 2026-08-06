@@ -24,7 +24,7 @@ class PropertyManagerFactory extends Factory
             'display_name' => fake()->company(),
             'nickname' => fake()->unique()->bothify('Portfolio-????-##'),
             'licence_tier' => $tier,
-            'max_properties' => $tier->maxProperties(),
+            'max_properties' => $tier->maxActiveRentals(),
             'rental_id_sequence' => 0,
         ];
     }
@@ -46,7 +46,7 @@ class PropertyManagerFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'licence_tier' => $tier,
-            'max_properties' => $tier->maxProperties(),
+            'max_properties' => $tier->maxActiveRentals(),
         ]);
     }
 }

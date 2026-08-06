@@ -41,6 +41,7 @@ function leaseDocumentUnit(): array
         'landlord_id' => $landlord->id,
         'tenant_id' => $tenant->id,
         'month_to_month' => true,
+        'month_to_month_start_date' => '2026-07-01',
         'rental_active' => true,
         'unit_address' => 'A1',
     ]);

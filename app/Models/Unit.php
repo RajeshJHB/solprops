@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\LeaseEndReason;
 use Carbon\CarbonInterface;
 use Database\Factories\UnitFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -14,6 +15,13 @@ class Unit extends Model
 {
     /** @use HasFactory<UnitFactory> */
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::saved(function (Unit $unit): void {
+            UnitLease::syncFromUnit($unit);
+        });
+    }
 
     /**
      * @var list<string>
@@ -29,8 +37,10 @@ class Unit extends Model
         'lease_start_date',
         'lease_end_date',
         'month_to_month',
+        'month_to_month_start_date',
         'lease_deactivated',
         'lease_deactivated_on',
+        'lease_end_reason',
         'unit_name',
         'unit_address',
         'unit_size',
@@ -54,8 +64,10 @@ class Unit extends Model
             'rental_active' => 'boolean',
             'month_to_month' => 'boolean',
             'lease_deactivated' => 'boolean',
+            'lease_end_reason' => LeaseEndReason::class,
             'lease_start_date' => 'date',
             'lease_end_date' => 'date',
+            'month_to_month_start_date' => 'date',
             'lease_deactivated_on' => 'date',
             'lounge' => 'boolean',
             'dining' => 'boolean',
@@ -98,12 +110,18 @@ class Unit extends Model
         return $this->hasMany(UnitLeaseDocument::class)->latest();
     }
 
+    public function leases(): HasMany
+    {
+        return $this->hasMany(UnitLease::class);
+    }
+
     public static function isLeaseActive(
         bool $monthToMonth,
         mixed $leaseStartDate,
         mixed $leaseEndDate,
         ?CarbonInterface $today = null,
         bool $leaseDeactivated = false,
+        mixed $monthToMonthStartDate = null,
     ): bool {
         return self::leaseStatus(
             $monthToMonth,
@@ -111,6 +129,7 @@ class Unit extends Model
             $leaseEndDate,
             $today,
             $leaseDeactivated,
+            $monthToMonthStartDate,
         ) === 'active';
     }
 
@@ -123,12 +142,25 @@ class Unit extends Model
         mixed $leaseEndDate,
         ?CarbonInterface $today = null,
         bool $leaseDeactivated = false,
+        mixed $monthToMonthStartDate = null,
     ): string {
         if ($leaseDeactivated) {
             return 'inactive';
         }
 
+        // Month-to-month governs the current tenancy when selected (may follow a fixed term).
         if ($monthToMonth) {
+            if (! $monthToMonthStartDate) {
+                return 'inactive';
+            }
+
+            $today ??= Carbon::today();
+            $m2mStart = Carbon::parse($monthToMonthStartDate)->startOfDay();
+
+            if ($today->lt($m2mStart)) {
+                return 'upcoming';
+            }
+
             return 'active';
         }
 
@@ -159,6 +191,7 @@ class Unit extends Model
             $this->lease_end_date,
             $today,
             (bool) $this->lease_deactivated,
+            $this->month_to_month_start_date,
         );
     }
 
@@ -180,7 +213,84 @@ class Unit extends Model
             $this->lease_end_date,
             $today,
             (bool) $this->lease_deactivated,
+            $this->month_to_month_start_date,
         );
+    }
+
+    public function isLeaseLocked(): bool
+    {
+        return in_array($this->currentLeaseStatus(), ['active', 'upcoming'], true);
+    }
+
+    public function canStartOrRenewLease(): bool
+    {
+        return ! $this->isLeaseLocked();
+    }
+
+    public function isBlankLease(): bool
+    {
+        return ! $this->isLeaseLocked()
+            && ! $this->tenant_id
+            && ! $this->lease_start_date
+            && ! $this->lease_end_date
+            && ! $this->month_to_month
+            && ! $this->lease_deactivated;
+    }
+
+    public function startNewLease(): void
+    {
+        $this->loadMissing('leaseDocuments');
+        $this->deleteLeaseDocuments();
+
+        $this->forceFill([
+            'tenant_id' => null,
+            'landlord_bank_account_id' => null,
+            'lease_start_date' => null,
+            'lease_end_date' => null,
+            'month_to_month' => false,
+            'month_to_month_start_date' => null,
+            'lease_deactivated' => false,
+            'lease_deactivated_on' => null,
+            'lease_end_reason' => null,
+            'rental_active' => false,
+            'unit_custom_id' => null,
+        ])->save();
+    }
+
+    public function deactivateLease(string $deactivatedOn, LeaseEndReason $reason): void
+    {
+        $this->forceFill([
+            'lease_deactivated' => true,
+            'lease_deactivated_on' => $deactivatedOn,
+            'lease_end_reason' => $reason,
+            'rental_active' => false,
+        ])->save();
+    }
+
+    public static function resolveLeaseEndReason(
+        bool $monthToMonth,
+        ?string $deactivatedOn,
+        mixed $leaseEndDate,
+    ): ?LeaseEndReason {
+        if (! filled($deactivatedOn)) {
+            return null;
+        }
+
+        if ($monthToMonth) {
+            return LeaseEndReason::MonthToMonthEnded;
+        }
+
+        if (! $leaseEndDate) {
+            return LeaseEndReason::LeaseEnded;
+        }
+
+        $end = Carbon::parse($leaseEndDate)->toDateString();
+
+        if ($deactivatedOn < $end) {
+            return LeaseEndReason::PrematureCancellation;
+        }
+
+        return LeaseEndReason::LeaseEnded;
     }
 
     public function deleteLeaseDocuments(): void
@@ -213,6 +323,11 @@ class Unit extends Model
         return 'Unnamed unit';
     }
 
+    public static function isSequentialRentalId(?string $rentalId): bool
+    {
+        return filled($rentalId) && ctype_digit($rentalId);
+    }
+
     public static function nextRentalIdNumber(int $propertyManagerId): int
     {
         $portfolio = PropertyManager::query()->findOrFail($propertyManagerId);
@@ -221,8 +336,10 @@ class Unit extends Model
     }
 
     /**
-     * Sequential rental IDs are assigned when a lease becomes active, kept until
-     * deactivation, and replaced with a new number on reactivation.
+     * Sequential rental IDs are assigned when a lease becomes active and kept
+     * after deactivation so inactive IDs remain available for billing.
+     * Starting a new lease or renewing still issues a new number.
+     * Legacy non-numeric IDs are replaced the next time an active lease is saved.
      */
     public static function resolveRentalId(
         int $propertyManagerId,
@@ -231,10 +348,10 @@ class Unit extends Model
         ?string $existingRentalId = null,
     ): ?string {
         if ($leaseDeactivated) {
-            return null;
+            return self::isSequentialRentalId($existingRentalId) ? $existingRentalId : null;
         }
 
-        if (filled($existingRentalId)) {
+        if (self::isSequentialRentalId($existingRentalId)) {
             return $existingRentalId;
         }
 

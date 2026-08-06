@@ -1,16 +1,22 @@
 @php
     $unit = $unit ?? null;
     $lockProperty = $lockProperty ?? false;
+    $leaseMode = $leaseMode ?? ($unit ? 'view' : 'edit');
     $lockedPropertyId = old('property_id', $unit?->property_id ?? $selectedPropertyId ?? null);
     $monthToMonth = filter_var(old('month_to_month', $unit?->month_to_month), FILTER_VALIDATE_BOOLEAN);
     $leaseDeactivated = filter_var(old('lease_deactivated', $unit?->lease_deactivated), FILTER_VALIDATE_BOOLEAN);
     $leaseStart = old('lease_start_date', optional($unit?->lease_start_date)->format('Y-m-d'));
     $leaseEnd = old('lease_end_date', optional($unit?->lease_end_date)->format('Y-m-d'));
+    $monthToMonthStart = old('month_to_month_start_date', optional($unit?->month_to_month_start_date)->format('Y-m-d'));
     $leaseDeactivatedOn = old('lease_deactivated_on', optional($unit?->lease_deactivated_on)->format('Y-m-d'));
-    if ($leaseDeactivated) {
-        $monthToMonth = false;
-    }
-    $leaseStatus = \App\Models\Unit::leaseStatus($monthToMonth, $leaseStart, $leaseEnd, leaseDeactivated: $leaseDeactivated);
+    $leaseEndReason = $unit?->lease_end_reason;
+    $leaseStatus = \App\Models\Unit::leaseStatus(
+        $monthToMonth,
+        $leaseStart,
+        $leaseEnd,
+        leaseDeactivated: $leaseDeactivated,
+        monthToMonthStartDate: $monthToMonthStart,
+    );
     $leaseStatusLabel = match ($leaseStatus) {
         'active' => 'Active',
         'expired' => 'Expired',
@@ -23,14 +29,95 @@
         'upcoming' => 'bg-amber-100 text-amber-800',
         default => 'bg-slate-200 text-slate-700',
     };
-    $backUrl = $backUrl ?? ($property ? route('property-details.show', $property) : route('property-details.index'));
+    $leaseLocked = $unit?->isLeaseLocked() ?? false;
+    $canStartOrRenew = $unit?->canStartOrRenewLease() ?? false;
+    $isRenewing = $leaseMode === 'renew';
+    $isEditing = in_array($leaseMode, ['renew', 'new', 'edit'], true) && ! $leaseLocked;
+    $fieldsReadonly = ! $isEditing;
+    $tenantLocked = $isRenewing || $fieldsReadonly;
+    $backUrl = $backUrl ?? (
+        $property && $property->unit_configuration === \App\Enums\UnitConfiguration::Multiple
+            ? route('property-details.show', $property)
+            : route('property-details.index')
+    );
     $backLabel = $backLabel ?? 'Back';
 @endphp
-<div class="space-y-4" data-unit-lease-form>
-    <div class="flex flex-wrap gap-3">
-        <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>
+<div
+    class="space-y-4"
+    data-unit-lease-form
+    data-lease-locked="{{ $leaseLocked ? '1' : '0' }}"
+    data-month-to-month-current="{{ $monthToMonth ? '1' : '0' }}"
+    data-lease-end-current="{{ $leaseEnd }}"
+>
+    <div class="flex flex-wrap items-center gap-3">
+        <div class="mr-auto flex items-center gap-2">
+            <span class="text-sm font-medium text-slate-600">Lease status</span>
+            <span
+                data-rental-status
+                data-status="{{ $leaseStatus }}"
+                class="inline-flex rounded-full px-3 py-1 text-sm font-semibold {{ $leaseStatusClasses }}"
+            >
+                {{ $leaseStatusLabel }}
+            </span>
+        </div>
+
+        @if($isEditing)
+            <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>
+            @if($unit && $leaseMode !== 'edit')
+                <a href="{{ route('units.edit', $unit) }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</a>
+            @endif
+        @endif
+
+        @if($unit)
+            <button
+                type="submit"
+                form="start-new-lease"
+                @disabled(! $canStartOrRenew)
+                class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                onclick="return confirm('Start a new lease? This clears the tenant, dates, month-to-month settings, deactivation, rental ID, and lease documents.')"
+            >
+                New Lease
+            </button>
+
+            @if($canStartOrRenew)
+                <a
+                    href="{{ route('units.edit', ['unit' => $unit, 'lease_mode' => 'renew']) }}"
+                    class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
+                >
+                    Renew Lease
+                </a>
+            @else
+                <button type="button" disabled class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 opacity-50">
+                    Renew Lease
+                </button>
+            @endif
+
+            @if($leaseLocked)
+                <button
+                    type="button"
+                    data-deactivate-lease
+                    class="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
+                >
+                    Deactivate Lease
+                </button>
+            @endif
+        @else
+            <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>
+        @endif
+
         <a href="{{ $backUrl }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">{{ $backLabel }}</a>
     </div>
+
+    @if($isRenewing)
+        <input type="hidden" name="renewing" value="1">
+        <p class="rounded-lg border border-cyan-200 bg-brand-soft px-3 py-2 text-sm text-slate-800">
+            Renewing lease — tenant stays the same. Enter the new dates, then save.
+        </p>
+    @elseif($leaseMode === 'new' && $isEditing)
+        <p class="rounded-lg border border-cyan-200 bg-brand-soft px-3 py-2 text-sm text-slate-800">
+            Starting a new lease — choose the tenant and dates, then save.
+        </p>
+    @endif
 
     <div class="grid gap-3 md:grid-cols-2">
         <div>
@@ -43,7 +130,7 @@
                     {{ $property->building_name ?? $properties->first()?->building_name }}
                 </p>
             @else
-                <select name="property_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <select name="property_id" required @disabled($fieldsReadonly) class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50">
                     <option value="">Select…</option>
                     @foreach($properties as $optionProperty)
                         <option value="{{ $optionProperty->id }}" @selected($lockedPropertyId == $optionProperty->id)>
@@ -55,7 +142,7 @@
         </div>
         <div>
             <label class="mb-1 block text-sm font-medium">Landlord *</label>
-            <select name="landlord_id" id="landlord_id" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <select name="landlord_id" id="landlord_id" required @disabled($fieldsReadonly) class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50">
                 <option value="">Select…</option>
                 @foreach($landlords as $landlord)
                     <option value="{{ $landlord->id }}" @selected(old('landlord_id', $unit?->landlord_id) == $landlord->id)>
@@ -63,10 +150,13 @@
                     </option>
                 @endforeach
             </select>
+            @if($fieldsReadonly)
+                <input type="hidden" name="landlord_id" value="{{ old('landlord_id', $unit?->landlord_id) }}">
+            @endif
         </div>
         <div>
             <label class="mb-1 block text-sm font-medium">Landlord bank account</label>
-            <select name="landlord_bank_account_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <select name="landlord_bank_account_id" @disabled($fieldsReadonly) class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50">
                 <option value="">—</option>
                 @foreach($landlords as $landlord)
                     @foreach($landlord->bankAccounts as $account)
@@ -76,10 +166,13 @@
                     @endforeach
                 @endforeach
             </select>
+            @if($fieldsReadonly)
+                <input type="hidden" name="landlord_bank_account_id" value="{{ old('landlord_bank_account_id', $unit?->landlord_bank_account_id) }}">
+            @endif
         </div>
         <div>
             <label class="mb-1 block text-sm font-medium">Tenant</label>
-            <select name="tenant_id" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+            <select name="tenant_id" @disabled($tenantLocked) class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50">
                 <option value="">Vacant</option>
                 @foreach($tenants as $tenant)
                     <option value="{{ $tenant->id }}" @selected(old('tenant_id', $unit?->tenant_id) == $tenant->id)>
@@ -87,27 +180,23 @@
                     </option>
                 @endforeach
             </select>
+            @if($tenantLocked)
+                <input type="hidden" name="tenant_id" value="{{ old('tenant_id', $unit?->tenant_id) }}">
+            @endif
         </div>
     </div>
 
-    @if($unit?->unit_name || $unit?->unit_address)
+    @if($unit?->unit_name)
         <p class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-            @if($unit?->unit_name)
-                Unit name: <span class="font-medium text-slate-800">{{ $unit->unit_name }}</span>
-            @endif
-            @if($unit?->unit_name && $unit?->unit_address)
-                <span class="text-slate-400">·</span>
-            @endif
-            @if($unit?->unit_address)
-                Address: <span class="font-medium text-slate-800">{{ $unit->unit_address }}</span>
-            @endif
+            Unit name: <span class="font-medium text-slate-800">{{ $unit->unit_name }}</span>
             <span class="text-slate-500">— edit on the property page</span>
         </p>
-    @else
+    @endif
+    @unless($unit?->unit_address)
         <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
             No unit address set yet. Add it on the property page before activating a lease.
         </p>
-    @endif
+    @endunless
     @error('unit_address')
         <p class="text-xs text-red-600">{{ $message }}</p>
     @enderror
@@ -116,40 +205,39 @@
         <div>
             <h2 class="text-sm font-semibold text-slate-800">Lease</h2>
             <p class="mt-1 text-xs text-slate-500">
-                Dates, status, and documents for this unit. Rental active is calculated automatically and cannot be changed manually.
+                Active leases are read-only. Use Deactivate Lease to end them, then New Lease or Renew Lease.
             </p>
         </div>
 
         <div class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
             <p class="font-medium text-slate-800">Rental ID</p>
             <p class="mt-1 font-mono text-slate-700">{{ $unit?->rentalIdLabel() ?? 'Not set yet' }}</p>
-            <p class="mt-1 text-xs text-slate-500">
-                Assigned automatically when a lease becomes active. Cleared on deactivation; a new number is issued if the lease is reactivated.
-            </p>
         </div>
 
         <div class="flex flex-wrap items-end gap-3">
             <div>
-                <label class="mb-1 block text-sm font-medium">Start</label>
+                <label class="mb-1 block text-sm font-medium">Lease start date</label>
                 <input
                     type="date"
                     name="lease_start_date"
                     data-lease-start
                     value="{{ $leaseStart }}"
-                    class="w-36 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                    @readonly($fieldsReadonly)
+                    class="w-36 rounded-lg border border-slate-300 px-2 py-1.5 text-sm read-only:bg-slate-50"
                 >
                 @error('lease_start_date')
                     <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                 @enderror
             </div>
             <div>
-                <label class="mb-1 block text-sm font-medium">End</label>
+                <label class="mb-1 block text-sm font-medium">Lease end date</label>
                 <input
                     type="date"
                     name="lease_end_date"
                     data-lease-end
                     value="{{ $leaseEnd }}"
-                    class="w-36 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                    @readonly($fieldsReadonly)
+                    class="w-36 rounded-lg border border-slate-300 px-2 py-1.5 text-sm read-only:bg-slate-50"
                 >
                 @error('lease_end_date')
                     <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
@@ -164,57 +252,76 @@
         </div>
 
         <div class="flex flex-wrap items-end gap-4">
-            <label class="inline-flex items-center gap-2 pb-1.5 text-sm">
-                <input type="checkbox" name="month_to_month" value="1" data-month-to-month @checked($monthToMonth)>
+            <label class="inline-flex items-center gap-2 pb-1.5 text-sm {{ $fieldsReadonly ? 'opacity-70' : '' }}">
+                @if($fieldsReadonly)
+                    <input type="hidden" name="month_to_month" value="{{ $monthToMonth ? '1' : '0' }}">
+                    <input type="checkbox" data-month-to-month @checked($monthToMonth) disabled>
+                @else
+                    <input type="hidden" name="month_to_month" value="0">
+                    <input
+                        type="checkbox"
+                        name="month_to_month"
+                        value="1"
+                        data-month-to-month
+                        @checked($monthToMonth)
+                    >
+                @endif
                 Month to month
             </label>
 
-            <div>
-                <label class="mb-1 block text-sm font-medium">Deactivation date</label>
-                <input
-                    type="date"
-                    name="lease_deactivated_on"
-                    data-lease-deactivated-on
-                    value="{{ $leaseDeactivatedOn }}"
-                    class="w-36 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
-                >
-                @error('lease_deactivated_on')
+            <div data-m2m-start-wrap class="{{ $monthToMonth ? '' : 'hidden' }}">
+                <label class="mb-1 block text-sm font-medium">Month to month start date</label>
+                @if($fieldsReadonly)
+                    <input type="hidden" name="month_to_month_start_date" value="{{ $monthToMonthStart }}">
+                    <input
+                        type="date"
+                        data-m2m-start
+                        value="{{ $monthToMonthStart }}"
+                        readonly
+                        class="w-36 rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 text-sm"
+                    >
+                @else
+                    <input
+                        type="date"
+                        name="month_to_month_start_date"
+                        data-m2m-start
+                        value="{{ $monthToMonthStart }}"
+                        @disabled(! $monthToMonth)
+                        class="w-36 rounded-lg border border-slate-300 px-2 py-1.5 text-sm disabled:bg-slate-50"
+                    >
+                @endif
+                @error('month_to_month_start_date')
                     <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                 @enderror
             </div>
-
-            <div class="pb-0.5">
-                <input type="hidden" name="lease_deactivated" value="0">
-                <input type="checkbox" name="lease_deactivated" value="1" class="sr-only" data-lease-deactivated @checked($leaseDeactivated)>
-                <button
-                    type="button"
-                    data-deactivate-lease
-                    class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
-                >
-                    {{ $leaseDeactivated ? 'Clear deactivation' : 'Deactivate lease' }}
-                </button>
-            </div>
         </div>
 
-        <div class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-            <p class="font-medium text-slate-800">Rental status</p>
-            <p class="mt-1">
-                <span
-                    data-rental-status
-                    data-status="{{ $leaseStatus }}"
-                    class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $leaseStatusClasses }}"
-                >
-                    {{ $leaseStatusLabel }}
-                </span>
-            </p>
-            <p class="mt-1 text-xs text-slate-500">
-                Active when today is within the lease dates, or when month to month is selected. Deactivating a lease clears month to month and forces Inactive regardless of dates.
-            </p>
+        <div class="grid gap-3 md:grid-cols-3">
+            <div class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                <p class="font-medium text-slate-800">Deactivation date</p>
+                <p class="mt-1 text-slate-700">{{ $leaseDeactivatedOn ?: '—' }}</p>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                <p class="font-medium text-slate-800">Lease end reason</p>
+                <p class="mt-1 text-slate-700">{{ $leaseEndReason?->label() ?: '—' }}</p>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                <p class="font-medium text-slate-800">Rental status</p>
+                <p class="mt-1">
+                    <span
+                        data-rental-status
+                        data-status="{{ $leaseStatus }}"
+                        class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $leaseStatusClasses }}"
+                    >
+                        {{ $leaseStatusLabel }}
+                    </span>
+                </p>
+            </div>
         </div>
 
         <div>
             <label class="mb-1 block text-sm font-medium">Lease documents</label>
-            <p class="mb-2 text-xs text-slate-500">PDF, JPG, PNG, DOC/DOCX up to 10 MB each. New files are saved when you click Save.</p>
+            <p class="mb-2 text-xs text-slate-500">PDF, JPG, PNG, DOC/DOCX up to 10 MB each.</p>
 
             @if($unit)
                 <ul class="mb-3 space-y-2">
@@ -239,14 +346,16 @@
                                     </button>
                                 @endif
                                 <a href="{{ route('units.lease-documents.download', [$unit, $document]) }}" class="text-brand-hover hover:underline">Download</a>
-                                <button
-                                    type="submit"
-                                    form="remove-lease-document-{{ $document->id }}"
-                                    class="text-red-600 hover:underline"
-                                    onclick="return confirm('Remove this lease document?')"
-                                >
-                                    Remove
-                                </button>
+                                @if($isEditing)
+                                    <button
+                                        type="submit"
+                                        form="remove-lease-document-{{ $document->id }}"
+                                        class="text-red-600 hover:underline"
+                                        onclick="return confirm('Remove this lease document?')"
+                                    >
+                                        Remove
+                                    </button>
+                                @endif
                             </div>
                         </li>
                     @empty
@@ -255,35 +364,39 @@
                 </ul>
             @endif
 
-            <div
-                data-lease-dropzone
-                class="flex cursor-pointer flex-col items-center rounded-lg border-2 border-dashed border-slate-300 bg-white p-6 text-center transition-colors hover:border-brand hover:bg-slate-50"
-            >
-                <p class="text-sm font-medium text-slate-700">Drag &amp; drop lease documents here</p>
-                <p class="mt-1 text-xs text-slate-500">or click to browse</p>
-                <ul data-lease-filename-list class="mt-2 hidden space-y-1 text-sm font-semibold text-brand"></ul>
-            </div>
-            <input
-                type="file"
-                name="lease_documents[]"
-                data-lease-file
-                multiple
-                accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,application/pdf,image/jpeg,image/png"
-                class="sr-only"
-            >
-            @error('lease_documents')
-                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
-            @enderror
-            @error('lease_documents.*')
-                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
-            @enderror
+            @if($isEditing || ! $unit)
+                <div
+                    data-lease-dropzone
+                    class="flex cursor-pointer flex-col items-center rounded-lg border-2 border-dashed border-slate-300 bg-white p-6 text-center transition-colors hover:border-brand hover:bg-slate-50"
+                >
+                    <p class="text-sm font-medium text-slate-700">Drag &amp; drop lease documents here</p>
+                    <p class="mt-1 text-xs text-slate-500">or click to browse</p>
+                    <ul data-lease-filename-list class="mt-2 hidden space-y-1 text-sm font-semibold text-brand"></ul>
+                </div>
+                <input
+                    type="file"
+                    name="lease_documents[]"
+                    data-lease-file
+                    multiple
+                    accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,application/pdf,image/jpeg,image/png"
+                    class="sr-only"
+                >
+                @error('lease_documents')
+                    <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                @enderror
+                @error('lease_documents.*')
+                    <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                @enderror
+            @endif
         </div>
     </div>
 
     <div class="flex flex-wrap items-center gap-3">
-        <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>
+        @if($isEditing || ! $unit)
+            <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>
+        @endif
         <a href="{{ $backUrl }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">{{ $backLabel }}</a>
-        @if($unit)
+        @if($unit && $isEditing)
             <button
                 type="submit"
                 form="delete-unit"
@@ -304,14 +417,14 @@
     const startInput = root.querySelector('[data-lease-start]');
     const endInput = root.querySelector('[data-lease-end]');
     const monthToMonth = root.querySelector('[data-month-to-month]');
-    const leaseDeactivated = root.querySelector('[data-lease-deactivated]');
-    const leaseDeactivatedOn = root.querySelector('[data-lease-deactivated-on]');
-    const deactivateButton = root.querySelector('[data-deactivate-lease]');
-    const status = root.querySelector('[data-rental-status]');
+    const m2mStart = root.querySelector('[data-m2m-start]');
+    const m2mStartWrap = root.querySelector('[data-m2m-start-wrap]');
+    const statusBadges = document.querySelectorAll('[data-rental-status]');
     const durationLabel = root.querySelector('[data-lease-duration]');
     const dropzone = root.querySelector('[data-lease-dropzone]');
     const fileInput = root.querySelector('[data-lease-file]');
     const filenameList = root.querySelector('[data-lease-filename-list]');
+    const deactivateButton = root.querySelector('[data-deactivate-lease]');
 
     function todayIso() {
         const today = new Date();
@@ -360,44 +473,43 @@
         return parts.join(', ');
     }
 
-    function setDeactivated(active) {
-        if (leaseDeactivated) {
-            leaseDeactivated.checked = active;
+    function syncMonthToMonthFields() {
+        const m2m = !!monthToMonth?.checked;
+
+        if (m2mStartWrap) {
+            m2mStartWrap.classList.toggle('hidden', !m2m);
         }
 
-        if (active && monthToMonth) {
-            monthToMonth.checked = false;
-        }
-
-        if (active && leaseDeactivatedOn && !leaseDeactivatedOn.value) {
-            leaseDeactivatedOn.value = todayIso();
-        }
-
-        if (!active && leaseDeactivatedOn) {
-            leaseDeactivatedOn.value = '';
-        }
-
-        if (deactivateButton) {
-            deactivateButton.textContent = active ? 'Clear deactivation' : 'Deactivate lease';
+        if (m2mStart && !m2mStart.readOnly) {
+            m2mStart.disabled = !m2m;
+            if (m2m && !m2mStart.value) {
+                m2mStart.value = endInput?.value || startInput?.value || todayIso();
+            }
         }
     }
 
     function refreshLeaseUi() {
+        syncMonthToMonthFields();
+
         const today = new Date();
         today.setHours(0, 0, 0, 0);
-        const start = parseDate(startInput?.value);
-        const end = parseDate(endInput?.value);
-        const deactivated = !!leaseDeactivated?.checked;
+        const m2m = !!monthToMonth?.checked;
+        const leaseStart = parseDate(startInput?.value);
+        const leaseEnd = parseDate(endInput?.value);
+        const m2mStartDate = parseDate(m2mStart?.value);
+        const locked = root.dataset.leaseLocked === '1';
 
         let leaseStatus = 'inactive';
-        if (deactivated) {
-            leaseStatus = 'inactive';
-        } else if (monthToMonth?.checked) {
-            leaseStatus = 'active';
-        } else if (start && end) {
-            if (today < start) {
+        if (locked) {
+            leaseStatus = statusBadges[0]?.dataset.status || 'active';
+        } else if (m2m) {
+            if (m2mStartDate) {
+                leaseStatus = today < m2mStartDate ? 'upcoming' : 'active';
+            }
+        } else if (leaseStart && leaseEnd) {
+            if (today < leaseStart) {
                 leaseStatus = 'upcoming';
-            } else if (today > end) {
+            } else if (today > leaseEnd) {
                 leaseStatus = 'expired';
             } else {
                 leaseStatus = 'active';
@@ -417,30 +529,75 @@
             inactive: 'bg-slate-200 text-slate-700',
         };
 
-        if (status) {
-            status.textContent = labels[leaseStatus];
-            status.dataset.status = leaseStatus;
-            status.className = 'inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ' + classes[leaseStatus];
-        }
+        statusBadges.forEach((badge) => {
+            badge.textContent = labels[leaseStatus];
+            badge.dataset.status = leaseStatus;
+            badge.className = 'inline-flex rounded-full px-3 py-1 text-sm font-semibold ' + classes[leaseStatus];
+        });
 
         if (durationLabel) {
-            durationLabel.textContent = formatDuration(start, end);
+            durationLabel.textContent = m2m ? 'Month to month' : formatDuration(leaseStart, leaseEnd);
         }
     }
 
     deactivateButton?.addEventListener('click', () => {
-        setDeactivated(!leaseDeactivated?.checked);
-        refreshLeaseUi();
-    });
+        // Resolve at click time — the deactivate form is rendered after this script in the page.
+        const deactivateForm = document.getElementById('deactivate-lease');
+        const deactivateDateInput = document.getElementById('deactivate-lease-date');
+        const deactivateReasonInput = document.getElementById('deactivate-lease-reason');
+        const prematureInput = document.getElementById('deactivate-premature-confirmed');
 
-    monthToMonth?.addEventListener('change', () => {
-        if (monthToMonth.checked) {
-            setDeactivated(false);
+        if (!deactivateForm || !deactivateDateInput || !deactivateReasonInput) {
+            window.alert('Deactivate form is missing. Refresh the page and try again.');
+            return;
         }
-        refreshLeaseUi();
+
+        const isM2m = root.dataset.monthToMonthCurrent === '1';
+        const leaseEnd = root.dataset.leaseEndCurrent || '';
+        const suggested = leaseEnd || todayIso();
+        const entered = window.prompt('Enter the deactivation date (YYYY-MM-DD):', suggested);
+
+        if (entered === null) {
+            return;
+        }
+
+        const date = (entered || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+            window.alert('Please enter a valid date in YYYY-MM-DD format.');
+            return;
+        }
+
+        let reason = 'lease_ended';
+        let prematureConfirmed = '0';
+
+        if (isM2m) {
+            reason = 'month_to_month_ended';
+        } else if (leaseEnd && date < leaseEnd) {
+            const ok = window.confirm('This is earlier than the lease end date. Is this a premature lease cancellation?');
+            if (!ok) {
+                return;
+            }
+            reason = 'premature_cancellation';
+            prematureConfirmed = '1';
+        } else {
+            reason = 'lease_ended';
+        }
+
+        if (!window.confirm('Save Changes? This will deactivate the lease and exit.')) {
+            return;
+        }
+
+        deactivateDateInput.value = date;
+        deactivateReasonInput.value = reason;
+        if (prematureInput) {
+            prematureInput.value = prematureConfirmed;
+        }
+        deactivateForm.submit();
     });
 
-    [startInput, endInput, leaseDeactivatedOn].forEach((el) => {
+    monthToMonth?.addEventListener('change', refreshLeaseUi);
+
+    [startInput, endInput, m2mStart].forEach((el) => {
         el?.addEventListener('change', refreshLeaseUi);
         el?.addEventListener('input', refreshLeaseUi);
     });

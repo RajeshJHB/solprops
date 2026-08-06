@@ -15,29 +15,58 @@
         @method('PUT')
         @include('properties._form', ['property' => $property, 'configurations' => $configurations])
 
-        <div class="space-y-4 border-t border-slate-100 pt-6">
-            <div>
-                <h2 class="text-sm font-semibold text-slate-800">Units</h2>
-                <p class="mt-1 text-xs text-slate-500">
-                    Name, address, size, rooms, parking, and description. Lease information is managed under Property Details.
-                </p>
-            </div>
+        @if($property->unit_configuration === \App\Enums\UnitConfiguration::Single)
+            <div class="space-y-4 border-t border-slate-100 pt-6">
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-800">Unit</h2>
+                    <p class="mt-1 text-xs text-slate-500">
+                        Name, address, size, rooms, parking, and description. Lease information is managed under Property Details.
+                    </p>
+                </div>
 
-            @forelse($property->units as $unit)
-                <div class="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                @forelse($property->units as $unit)
                     @include('units.partials.physical-fields', [
                         'unit' => $unit,
                         'nested' => true,
                     ])
+                @empty
+                    <p class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                        No unit yet.
+                        <a href="{{ route('property-details.show', $property) }}" class="font-medium text-brand-hover hover:underline">Open Property Details</a>
+                        to add one.
+                    </p>
+                @endforelse
+            </div>
+        @else
+            <div class="space-y-3 border-t border-slate-100 pt-6">
+                <div>
+                    <h2 class="text-sm font-semibold text-slate-800">Units</h2>
+                    <p class="mt-1 text-xs text-slate-500">
+                        Each unit is edited separately so details stay clear for multi-unit buildings.
+                    </p>
                 </div>
-            @empty
-                <p class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                    No units yet.
-                    <a href="{{ route('property-details.show', $property) }}" class="font-medium text-brand-hover hover:underline">Open Property Details</a>
-                    to add a unit, then return here to set the unit name, address, and details.
-                </p>
-            @endforelse
-        </div>
+
+                @forelse($property->units as $unit)
+                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+                        <div>
+                            <p class="text-sm font-medium text-slate-900">{{ $unit->displayName() }}</p>
+                            <p class="text-xs text-slate-500">{{ $unit->unit_address ?: 'No address set' }}</p>
+                        </div>
+                        <a
+                            href="{{ route('properties.units.edit', [$property, $unit]) }}"
+                            class="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold hover:bg-brand-hover"
+                        >
+                            Edit unit
+                        </a>
+                    </div>
+                @empty
+                    <p class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                        No units yet.
+                        <a href="{{ route('properties.units.create', $property) }}" class="font-medium text-brand-hover hover:underline">Add a unit</a>.
+                    </p>
+                @endforelse
+            </div>
+        @endif
 
         <div class="flex gap-3">
             <button class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>

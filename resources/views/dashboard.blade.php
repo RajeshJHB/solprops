@@ -4,67 +4,46 @@
 
 @section('content')
 <div class="rounded-lg border border-slate-200 bg-white p-6">
-    <div class="mb-2">
+    <div class="mb-6">
         <h1 class="text-3xl font-bold tracking-tight text-slate-900">SolProps</h1>
         <p class="text-sm font-medium text-brand-hover">Property Manager</p>
     </div>
 
-    <div class="mt-6 mb-6">
-        <h2 class="text-xl font-semibold text-slate-900">Welcome, {{ $user->name }}</h2>
-        <p class="text-slate-600">{{ $user->email }}</p>
-    </div>
+    <div class="rounded-lg border border-cyan-100 bg-brand-soft p-4">
+        <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-500">Active portfolio</h3>
 
-    @if($user->propertyManager)
-        <div class="mb-6 rounded-lg border border-cyan-100 bg-brand-soft p-4">
-            <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-500">Your portfolio</h3>
-            <p class="mt-1 text-lg font-semibold text-slate-900">{{ $user->propertyManager->nickname }}</p>
-            <p class="mt-1 text-sm text-slate-600">
-                Licence: {{ $user->propertyManager->licenceLabel() }}
-                @if($user->propertyManager->isUnlimited())
-                    — Unlimited properties
-                @else
-                    — Up to {{ $user->propertyManager->max_properties }} {{ $user->propertyManager->max_properties === 1 ? 'property' : 'properties' }}
-                @endif
-            </p>
-
-            <form method="POST" action="{{ route('portfolio.nickname') }}" class="mt-4 flex flex-wrap items-end gap-2">
+        @if($user->rentalPortfolios->isNotEmpty())
+            <form method="POST" action="{{ route('portfolio.active') }}" class="mt-3" id="active-portfolio-form">
                 @csrf
                 @method('PUT')
-                <div>
-                    <label for="nickname" class="mb-1 block text-xs font-medium text-slate-600">Portfolio nickname</label>
-                    <input
-                        type="text"
-                        name="nickname"
-                        id="nickname"
-                        value="{{ old('nickname', $user->propertyManager->nickname) }}"
-                        required
-                        maxlength="100"
-                        class="rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
-                    >
-                </div>
-                <button type="submit" class="rounded-lg bg-brand px-3 py-2 text-sm font-semibold hover:bg-brand-hover">
-                    Update nickname
-                </button>
+                <label for="active_rental_portfolio_id" class="mb-1 block text-xs font-medium text-slate-600">Portfolio</label>
+                <select
+                    name="active_rental_portfolio_id"
+                    id="active_rental_portfolio_id"
+                    class="w-full max-w-md rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
+                    onchange="this.form.submit()"
+                >
+                    <option value="">— Select a portfolio —</option>
+                    @foreach($user->rentalPortfolios as $portfolio)
+                        <option
+                            value="{{ $portfolio->id }}"
+                            @selected((int) $user->active_rental_portfolio_id === (int) $portfolio->id)
+                        >
+                            {{ $portfolio->name }}
+                        </option>
+                    @endforeach
+                </select>
             </form>
-            @error('nickname')
+            @error('active_rental_portfolio_id')
                 <p class="mt-2 text-sm text-red-600">{{ $message }}</p>
             @enderror
-        </div>
-    @endif
-
-    <div class="mb-6">
-        <h2 class="mb-4 text-xl font-semibold text-slate-900">Your roles</h2>
-        @if($roles->count() > 0)
-            <ul class="list-inside list-disc space-y-2">
-                @foreach($roles as $role)
-                    <li class="text-slate-700">
-                        <strong>Role_{{ $role->number }}</strong> — {{ $role->name }}
-                    </li>
-                @endforeach
-            </ul>
         @else
-            <p class="text-slate-600">You don't have any roles assigned yet.</p>
+            <p class="mt-2 text-sm text-slate-600">No rental portfolios have been allocated to you yet.</p>
         @endif
     </div>
+
+    @if(session('success'))
+        <div class="mt-4 rounded border border-cyan-200 bg-brand-soft px-4 py-3 text-sm">{{ session('success') }}</div>
+    @endif
 </div>
 @endsection

@@ -51,7 +51,7 @@ test('property managers can create banks with branch swift and note', function (
         ->and($bank->property_manager_id)->toBe($user->propertyManager->id);
 });
 
-test('property create is blocked when licence limit is reached', function () {
+test('property create is allowed when active rental licence slots are full', function () {
     $user = actingAsPropertyManager();
     $portfolio = $user->propertyManager;
     $portfolio->applyLicence(LicenceTier::One);
@@ -66,8 +66,8 @@ test('property create is blocked when licence limit is reached', function () {
             'unit_configuration' => 'single',
             'note' => null,
         ])
-        ->assertRedirect(route('properties.index'))
-        ->assertSessionHas('error');
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
 
-    expect(Property::query()->count())->toBe(1);
+    expect(Property::query()->count())->toBe(2);
 });

@@ -40,7 +40,6 @@ class PropertyUpdateRequest extends FormRequest
             'note' => ['nullable', 'string'],
             'units' => ['nullable', 'array'],
             'units.*.unit_name' => ['nullable', 'string', 'max:255'],
-            'units.*.unit_address' => ['nullable', 'string', 'max:255'],
             'units.*.unit_size' => ['nullable', 'string', 'max:50'],
             'units.*.bedrooms' => ['nullable', 'integer', 'min:0', 'max:50'],
             'units.*.bathrooms' => ['nullable', 'integer', 'min:0', 'max:50'],
@@ -98,7 +97,6 @@ class PropertyUpdateRequest extends FormRequest
 
             $units[(int) $unitId] = [
                 'unit_name' => $fields['unit_name'] ?? null,
-                'unit_address' => $fields['unit_address'] ?? null,
                 'unit_size' => $fields['unit_size'] ?? null,
                 'bedrooms' => $fields['bedrooms'] ?? null,
                 'bathrooms' => $fields['bathrooms'] ?? null,

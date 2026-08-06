@@ -26,6 +26,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'email',
         'password',
         'active_property_manager_id',
+        'active_rental_portfolio_id',
     ];
 
     /**
@@ -59,6 +60,18 @@ class User extends Authenticatable implements MustVerifyEmail
     public function propertyManager(): BelongsTo
     {
         return $this->belongsTo(PropertyManager::class, 'active_property_manager_id');
+    }
+
+    public function activeRentalPortfolio(): BelongsTo
+    {
+        return $this->belongsTo(RentalPortfolio::class, 'active_rental_portfolio_id');
+    }
+
+    public function rentalPortfolios(): BelongsToMany
+    {
+        return $this->belongsToMany(RentalPortfolio::class)
+            ->withPivot(['assigned_by', 'assigned_at'])
+            ->withTimestamps();
     }
 
     public function hasRole(int $roleNumber): bool

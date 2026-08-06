@@ -53,24 +53,24 @@
                             <td class="px-4 py-2 border-b">{{ $user->email }}</td>
                             <td class="px-4 py-2 border-b">
                                 <select
-                                    name="users[{{ $user->id }}][active_property_manager_id]"
+                                    name="users[{{ $user->id }}][active_rental_portfolio_id]"
                                     class="portfolio-select rounded border border-gray-300 px-2 py-1 text-sm"
                                     data-user-id="{{ $user->id }}"
-                                    data-original-value="{{ $user->active_property_manager_id }}"
-                                    required
+                                    data-original-value="{{ $user->active_rental_portfolio_id }}"
                                 >
-                                    @foreach($portfolios as $portfolio)
+                                    <option value="">—</option>
+                                    @foreach($user->rentalPortfolios as $portfolio)
                                         <option
                                             value="{{ $portfolio->id }}"
-                                            @selected((int) $user->active_property_manager_id === (int) $portfolio->id)
+                                            @selected((int) $user->active_rental_portfolio_id === (int) $portfolio->id)
                                         >
-                                            {{ $portfolio->nickname }}
-                                            @if($portfolio->active_users_count === 0)
-                                                (orphaned)
-                                            @endif
+                                            {{ $portfolio->name }}
                                         </option>
                                     @endforeach
                                 </select>
+                                @if($user->rentalPortfolios->isEmpty())
+                                    <p class="mt-1 text-xs text-gray-500">No rental portfolios allocated</p>
+                                @endif
                             </td>
                             <td class="px-4 py-2 border-b">
                                 <div class="space-y-2">

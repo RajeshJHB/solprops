@@ -1,6 +1,9 @@
 @php
     $unit = $unit ?? null;
     $nested = ($nested ?? false) && $unit;
+    $requireAddress = $requireAddress ?? false;
+    $lockAddress = $lockAddress ?? filled($unit);
+    $checkAddressUrl = $checkAddressUrl ?? null;
     $inputName = fn (string $name): string => $nested
         ? 'units['.$unit->id.']['.$name.']'
         : $name;
@@ -17,11 +20,38 @@
         @enderror
     </div>
     <div>
-        <label class="mb-1 block text-sm font-medium">Unit address</label>
-        <input name="{{ $inputName('unit_address') }}" value="{{ old($oldKey('unit_address'), $unit?->unit_address) }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-        @error($oldKey('unit_address'))
-            <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
-        @enderror
+        <label class="mb-1 block text-sm font-medium">Unit address @if($requireAddress && ! $lockAddress)*@endif</label>
+        @if($lockAddress)
+            <input
+                type="text"
+                value="{{ $unit?->unit_address }}"
+                readonly
+                class="w-full cursor-not-allowed rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-700"
+            >
+            <p class="mt-1 text-xs text-slate-500">Unit address cannot be changed after the unit is created.</p>
+        @else
+            <input
+                id="unit_address"
+                name="{{ $inputName('unit_address') }}"
+                value="{{ old($oldKey('unit_address'), $unit?->unit_address) }}"
+                @required($requireAddress)
+                @if($checkAddressUrl)
+                    data-check-address-url="{{ $checkAddressUrl }}"
+                    autocomplete="off"
+                @endif
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+            @error($oldKey('unit_address'))
+                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+            @enderror
+            @if($checkAddressUrl)
+                <p id="unit_address_status" class="mt-1 text-xs text-slate-500" aria-live="polite">
+                    Must be unique for this property.
+                </p>
+            @elseif($requireAddress)
+                <p class="mt-1 text-xs text-slate-500">Must be unique for this property.</p>
+            @endif
+        @endif
     </div>
     <div>
         <label class="mb-1 block text-sm font-medium">Unit size</label>

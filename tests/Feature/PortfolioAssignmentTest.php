@@ -1,8 +1,13 @@
 <?php
 
 use App\Enums\AppRole;
+use App\Models\Landlord;
+use App\Models\Property;
 use App\Models\PropertyManager;
+use App\Models\RentalPortfolio;
 use App\Models\Role;
+use App\Models\Unit;
+use App\Models\UnitLease;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -26,36 +31,160 @@ function portfolioUser(string $nickname = 'Portfolio A'): User
     return $user->fresh(['propertyManager', 'roles']);
 }
 
-test('role manager can reassign a users active portfolio and orphan the previous one', function () {
+function leaseForWorkspace(PropertyManager $workspace): UnitLease
+{
+    $property = Property::factory()->for($workspace)->create();
+    $landlord = Landlord::factory()->for($workspace)->create();
+    $unit = Unit::factory()->create([
+        'property_manager_id' => $workspace->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+    ]);
+
+    return UnitLease::query()->where('unit_id', $unit->id)->first()
+        ?? UnitLease::factory()->create([
+            'property_manager_id' => $workspace->id,
+            'property_id' => $property->id,
+            'unit_id' => $unit->id,
+            'landlord_id' => $landlord->id,
+            'rental_id' => '1',
+        ]);
+}
+
+test('assign roles active portfolio lists only that users rental portfolios and starts blank', function () {
     $admin = User::factory()->create();
     $admin->roles()->attach(Role::query()->where('number', AppRole::RoleManager->value)->first());
-    PropertyManager::factory()->for($admin)->create(['nickname' => 'Admin Portfolio']);
 
-    $user = portfolioUser('User Portfolio');
-    $other = portfolioUser('Other Portfolio');
+    $user = portfolioUser('User Workspace');
+    $workspace = $user->propertyManager;
+    $lease = leaseForWorkspace($workspace);
 
-    $oldPortfolioId = $user->active_property_manager_id;
-    $targetPortfolioId = $other->active_property_manager_id;
+    $allocated = RentalPortfolio::factory()->create([
+        'property_manager_id' => $workspace->id,
+        'name' => 'Allocated Portfolio',
+        'created_by' => $admin->id,
+    ]);
+    $allocated->unitLeases()->attach($lease->id);
+    $allocated->assignUser($user, $admin);
+
+    RentalPortfolio::factory()->create([
+        'property_manager_id' => $workspace->id,
+        'name' => 'Other Portfolio',
+        'created_by' => $admin->id,
+    ]);
+
+    expect($user->fresh()->active_rental_portfolio_id)->toBeNull();
+
+    $this->actingAs($admin->fresh(['roles']))
+        ->get(route('user-roles.index'))
+        ->assertSuccessful()
+        ->assertSee('Allocated Portfolio')
+        ->assertDontSee('Other Portfolio')
+        ->assertDontSee('User Workspace')
+        ->assertSee('name="users['.$user->id.'][active_rental_portfolio_id]"', false)
+        ->assertDontSee('selected>Allocated Portfolio', false);
+});
+
+test('role manager can set a users active rental portfolio from allocated portfolios', function () {
+    $admin = User::factory()->create();
+    $admin->roles()->attach(Role::query()->where('number', AppRole::RoleManager->value)->first());
+
+    $user = portfolioUser('User Workspace');
+    $workspace = $user->propertyManager;
+    $lease = leaseForWorkspace($workspace);
+
+    $portfolio = RentalPortfolio::factory()->create([
+        'property_manager_id' => $workspace->id,
+        'name' => 'Billing Set',
+        'created_by' => $admin->id,
+    ]);
+    $portfolio->unitLeases()->attach($lease->id);
+    $portfolio->assignUser($user, $admin);
 
     $roleIds = $user->roles->pluck('id')->all();
 
-    $this->actingAs($admin->fresh())
+    $this->actingAs($admin->fresh(['roles']))
         ->post(route('user-roles.bulk-update'), [
             'users' => [
                 $user->id => [
                     'roles' => $roleIds,
-                    'active_property_manager_id' => $targetPortfolioId,
+                    'active_rental_portfolio_id' => $portfolio->id,
                 ],
             ],
         ])
         ->assertRedirect(route('user-roles.index'));
 
-    $user->refresh();
-    $oldPortfolio = PropertyManager::query()->findOrFail($oldPortfolioId);
+    expect($user->fresh()->active_rental_portfolio_id)->toBe($portfolio->id);
+});
 
-    expect($user->active_property_manager_id)->toBe($targetPortfolioId)
-        ->and($oldPortfolio->user_id)->toBeNull()
-        ->and($oldPortfolio->isOrphaned())->toBeTrue();
+test('dashboard shows allocated rental portfolios instead of workspace nickname', function () {
+    $user = portfolioUser('Hidden Workspace Nick');
+    $workspace = $user->propertyManager;
+    $lease = leaseForWorkspace($workspace);
+
+    $portfolio = RentalPortfolio::factory()->create([
+        'property_manager_id' => $workspace->id,
+        'name' => 'Visible Rental Set',
+        'created_by' => $user->id,
+    ]);
+    $portfolio->unitLeases()->attach($lease->id);
+    $portfolio->assignUser($user);
+
+    $this->actingAs($user->fresh(['roles']))
+        ->get(route('dashboard'))
+        ->assertSuccessful()
+        ->assertSee('Active portfolio')
+        ->assertSee('Visible Rental Set')
+        ->assertDontSee('Hidden Workspace Nick')
+        ->assertDontSee('Portfolio nickname')
+        ->assertDontSee('Update nickname');
+});
+
+test('user can switch their active rental portfolio from the dashboard', function () {
+    $user = portfolioUser('Workspace');
+    $workspace = $user->propertyManager;
+    $lease = leaseForWorkspace($workspace);
+
+    $portfolio = RentalPortfolio::factory()->create([
+        'property_manager_id' => $workspace->id,
+        'name' => 'Switch Target',
+        'created_by' => $user->id,
+    ]);
+    $portfolio->unitLeases()->attach($lease->id);
+    $portfolio->assignUser($user);
+
+    $this->actingAs($user->fresh(['roles']))
+        ->from(route('dashboard'))
+        ->put(route('portfolio.active'), [
+            'active_rental_portfolio_id' => $portfolio->id,
+        ])
+        ->assertRedirect(route('dashboard'));
+
+    expect($user->fresh()->active_rental_portfolio_id)->toBe($portfolio->id);
+});
+
+test('user cannot activate a rental portfolio that is not allocated to them', function () {
+    $user = portfolioUser('Workspace');
+    $other = portfolioUser('Other Workspace');
+    $lease = leaseForWorkspace($other->propertyManager);
+
+    $portfolio = RentalPortfolio::factory()->create([
+        'property_manager_id' => $other->propertyManager->id,
+        'name' => 'Not Yours',
+        'created_by' => $other->id,
+    ]);
+    $portfolio->unitLeases()->attach($lease->id);
+    $portfolio->assignUser($other);
+
+    $this->actingAs($user->fresh(['roles']))
+        ->from(route('dashboard'))
+        ->put(route('portfolio.active'), [
+            'active_rental_portfolio_id' => $portfolio->id,
+        ])
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHasErrors('active_rental_portfolio_id');
+
+    expect($user->fresh()->active_rental_portfolio_id)->toBeNull();
 });
 
 test('users can rename their active portfolio nickname when unique', function () {

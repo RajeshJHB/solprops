@@ -54,9 +54,10 @@ test('property edit page shows unit physical fields and saves them', function ()
     $this->actingAs($user->fresh(['propertyManager', 'roles']))
         ->get(route('properties.edit', $property))
         ->assertSuccessful()
-        ->assertSee('Units')
+        ->assertSee('Unit')
         ->assertSee('Unit name')
         ->assertSee('Unit address')
+        ->assertSee('Unit address cannot be changed after the unit is created.')
         ->assertDontSee('Month to month');
 
     $this->actingAs($user)
@@ -89,7 +90,7 @@ test('property edit page shows unit physical fields and saves them', function ()
     $unit->refresh();
 
     expect($unit->unit_name)->toBe('Corner flat')
-        ->and($unit->unit_address)->toBe('Flat 2')
+        ->and($unit->unit_address)->toBe('Old address')
         ->and($unit->unit_size)->toBe('65m2')
         ->and($unit->bedrooms)->toBe(2)
         ->and($unit->bathrooms)->toBe(2)
@@ -105,7 +106,7 @@ test('property edit page shows unit physical fields and saves them', function ()
         ->get(route('properties.show', $property))
         ->assertSuccessful()
         ->assertSee('Corner flat')
-        ->assertSee('Flat 2')
+        ->assertSee('Old address')
         ->assertSee('65m2')
         ->assertSee('Corner unit with balcony');
 });
@@ -140,6 +141,7 @@ test('unit lease update does not clear physical details set on the property page
             'landlord_id' => $landlord->id,
             'tenant_id' => $tenant->id,
             'month_to_month' => '1',
+            'month_to_month_start_date' => '2026-07-01',
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors();

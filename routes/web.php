@@ -14,6 +14,7 @@ use App\Http\Controllers\PortfolioController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PropertyController;
 use App\Http\Controllers\PropertyDetailsController;
+use App\Http\Controllers\RentalPortfolioController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\TenantAttachmentController;
 use App\Http\Controllers\TenantController;
@@ -89,17 +90,33 @@ Route::middleware(['auth', 'verified'])->prefix('licences')->name('licences.')->
     Route::put('/{propertyManager}', [LicenceController::class, 'update'])->name('update');
 });
 
+// Rental portfolios (Role Manager only)
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::resource('rental-portfolios', RentalPortfolioController::class);
+});
+
 // Property Manager portfolio
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::put('portfolio/active', [PortfolioController::class, 'updateActive'])->name('portfolio.active');
     Route::put('portfolio/nickname', [PortfolioController::class, 'updateNickname'])->name('portfolio.nickname');
     Route::resource('banks', BankController::class)->except(['show', 'create', 'edit']);
     Route::resource('landlords', LandlordController::class);
     Route::post('landlords/{landlord}/bank-accounts', [LandlordBankAccountController::class, 'store'])->name('landlords.bank-accounts.store');
     Route::delete('landlords/{landlord}/bank-accounts/{bankAccount}', [LandlordBankAccountController::class, 'destroy'])->name('landlords.bank-accounts.destroy');
     Route::resource('properties', PropertyController::class);
+    Route::get('properties/{property}/units/create', [PropertyController::class, 'createUnit'])->name('properties.units.create');
+    Route::get('properties/{property}/units/check-address', [PropertyController::class, 'checkUnitAddress'])
+        ->middleware('throttle:60,1')
+        ->name('properties.units.check-address');
+    Route::post('properties/{property}/units', [PropertyController::class, 'storeUnit'])->name('properties.units.store');
+    Route::get('properties/{property}/units/{unit}/edit', [PropertyController::class, 'editUnit'])->name('properties.units.edit');
+    Route::put('properties/{property}/units/{unit}', [PropertyController::class, 'updateUnit'])->name('properties.units.update');
     Route::get('property-details', [PropertyDetailsController::class, 'index'])->name('property-details.index');
+    Route::get('property-details/rental-ids', [PropertyDetailsController::class, 'rentalIds'])->name('property-details.rental-ids');
     Route::get('property-details/{property}', [PropertyDetailsController::class, 'show'])->name('property-details.show');
     Route::resource('units', UnitController::class);
+    Route::post('units/{unit}/start-new-lease', [UnitController::class, 'startNewLease'])->name('units.start-new-lease');
+    Route::post('units/{unit}/deactivate', [UnitController::class, 'deactivate'])->name('units.deactivate');
     Route::post('units/{unit}/lease-documents', [UnitLeaseDocumentController::class, 'store'])->name('units.lease-documents.store');
     Route::get('units/{unit}/lease-documents/{document}', [UnitLeaseDocumentController::class, 'download'])->name('units.lease-documents.download');
     Route::get('units/{unit}/lease-documents/{document}/preview', [UnitLeaseDocumentController::class, 'preview'])->name('units.lease-documents.preview');

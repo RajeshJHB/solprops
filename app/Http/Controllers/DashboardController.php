@@ -28,11 +28,15 @@ class DashboardController extends Controller
             }
         }
 
-        $user->load(['roles', 'propertyManager']);
+        $user->load([
+            'roles',
+            'propertyManager',
+            'rentalPortfolios' => fn ($query) => $query->orderBy('name'),
+            'activeRentalPortfolio',
+        ]);
 
         return view('dashboard', [
             'user' => $user,
-            'roles' => $user->roles,
         ]);
     }
 }

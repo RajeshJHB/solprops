@@ -10,9 +10,9 @@
             <p class="text-sm text-slate-600">
                 Licence:
                 @if($portfolio->isUnlimited())
-                    unlimited
+                    unlimited active rental IDs
                 @else
-                    {{ $properties->count() }} / {{ $portfolio->max_properties }}
+                    {{ $portfolio->activeRentalCount() }} / {{ $portfolio->max_properties }} active rental IDs
                 @endif
             </p>
         </div>

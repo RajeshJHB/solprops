@@ -11,21 +11,28 @@ trait ValidatesUnitLease
     {
         $monthToMonthRaw = $this->input('month_to_month');
         $deactivatedRaw = $this->input('lease_deactivated');
+        $renewing = $this->normalizeBooleanInput($this->input('renewing'));
 
         // Hidden 0 + checkbox 1 can arrive as an array in multipart requests.
         $monthToMonth = $this->normalizeBooleanInput($monthToMonthRaw);
         $leaseDeactivated = $this->normalizeBooleanInput($deactivatedRaw);
 
-        if ($leaseDeactivated) {
-            $monthToMonth = false;
+        if ($renewing) {
+            $leaseDeactivated = false;
         }
 
         $this->merge([
+            'renewing' => $renewing,
             'month_to_month' => $monthToMonth,
             'lease_deactivated' => $leaseDeactivated,
             'lease_start_date' => $this->filled('lease_start_date') ? $this->input('lease_start_date') : null,
             'lease_end_date' => $this->filled('lease_end_date') ? $this->input('lease_end_date') : null,
-            'lease_deactivated_on' => $this->filled('lease_deactivated_on') ? $this->input('lease_deactivated_on') : null,
+            'month_to_month_start_date' => $this->filled('month_to_month_start_date')
+                ? $this->input('month_to_month_start_date')
+                : null,
+            'lease_deactivated_on' => $leaseDeactivated && $this->filled('lease_deactivated_on')
+                ? $this->input('lease_deactivated_on')
+                : null,
         ]);
     }
 
@@ -48,9 +55,11 @@ trait ValidatesUnitLease
     protected function leaseRules(): array
     {
         return [
+            'renewing' => ['sometimes', 'boolean'],
             'lease_start_date' => ['nullable', 'date'],
             'lease_end_date' => ['nullable', 'date', 'after_or_equal:lease_start_date'],
             'month_to_month' => ['sometimes', 'boolean'],
+            'month_to_month_start_date' => ['nullable', 'date', 'required_if:month_to_month,true'],
             'lease_deactivated' => ['sometimes', 'boolean'],
             'lease_deactivated_on' => ['nullable', 'date', 'required_if:lease_deactivated,true'],
             'lease_documents' => ['nullable', 'array', 'max:20'],
@@ -61,12 +70,41 @@ trait ValidatesUnitLease
     protected function withLeaseValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            /** @var Unit|null $unit */
+            $unit = $this->route('unit');
+
+            if ($unit?->isLeaseLocked()) {
+                $validator->errors()->add(
+                    'lease_start_date',
+                    'An active lease is read-only. Deactivate it before making changes.'
+                );
+
+                return;
+            }
+
             $monthToMonth = $this->boolean('month_to_month');
             $leaseDeactivated = $this->boolean('lease_deactivated');
+            $renewing = $this->boolean('renewing');
             $start = $this->input('lease_start_date');
             $end = $this->input('lease_end_date');
+            $m2mStart = $this->input('month_to_month_start_date');
 
-            // Month-to-month does not need a fixed start/end pair.
+            if ($renewing && $unit && ! $unit->canStartOrRenewLease()) {
+                $validator->errors()->add('renewing', 'Renew lease is only available when the current lease is not active.');
+            }
+
+            if ($renewing && $unit && ! $unit->tenant_id) {
+                $validator->errors()->add('tenant_id', 'A tenant is required to renew a lease.');
+            }
+
+            if ($monthToMonth && ! filled($m2mStart)) {
+                $validator->errors()->add(
+                    'month_to_month_start_date',
+                    'A month-to-month start date is required when month to month is selected.'
+                );
+            }
+
+            // Fixed-term pair is required only when not on month-to-month.
             // Parentheses are required: && binds tighter than xor in PHP.
             if (! $monthToMonth && ! $leaseDeactivated && (filled($start) xor filled($end))) {
                 $validator->errors()->add(
@@ -87,13 +125,13 @@ trait ValidatesUnitLease
                 $start,
                 $end,
                 leaseDeactivated: $leaseDeactivated,
+                monthToMonthStartDate: $m2mStart,
             );
 
-            /** @var Unit|null $unit */
-            $unit = $this->route('unit');
             $unitAddress = $unit?->unit_address;
+            $tenantId = $renewing && $unit ? $unit->tenant_id : $this->input('tenant_id');
 
-            if ($active && ! $this->filled('tenant_id')) {
+            if ($active && ! filled($tenantId)) {
                 $validator->errors()->add('tenant_id', 'A tenant is required when the lease is active.');
             }
 

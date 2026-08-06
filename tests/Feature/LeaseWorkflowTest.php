@@ -1,0 +1,266 @@
+<?php
+
+use App\Enums\AppRole;
+use App\Enums\LeaseEndReason;
+use App\Enums\UnitConfiguration;
+use App\Models\Landlord;
+use App\Models\Property;
+use App\Models\PropertyManager;
+use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\Unit;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    foreach (AppRole::cases() as $role) {
+        Role::query()->firstOrCreate(
+            ['number' => $role->value],
+            ['name' => $role->label()]
+        );
+    }
+});
+
+/**
+ * @return array{0: User, 1: PropertyManager, 2: Property, 3: Landlord, 4: Tenant}
+ */
+function workflowManager(): array
+{
+    $user = User::factory()->create();
+    $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
+    $portfolio = PropertyManager::factory()->for($user)->create();
+    $property = Property::factory()->for($portfolio)->create([
+        'unit_configuration' => UnitConfiguration::Single,
+    ]);
+    $landlord = Landlord::factory()->for($portfolio)->create();
+    $tenant = Tenant::factory()->for($portfolio)->create();
+
+    return [$user->fresh(['propertyManager', 'roles']), $portfolio, $property, $landlord, $tenant];
+}
+
+test('active lease edit page is read only and blocks new or renew actions', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-15'));
+
+    [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
+    $unit = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'tenant_id' => $tenant->id,
+        'unit_address' => 'A1',
+        'lease_start_date' => '2026-01-01',
+        'lease_end_date' => '2026-12-31',
+        'rental_active' => true,
+        'unit_custom_id' => '1',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('units.edit', $unit))
+        ->assertSuccessful()
+        ->assertSee('Deactivate Lease')
+        ->assertSee('New Lease')
+        ->assertSee('Renew Lease');
+
+    $this->actingAs($user)
+        ->put(route('units.update', $unit), [
+            'property_id' => $property->id,
+            'landlord_id' => $landlord->id,
+            'tenant_id' => $tenant->id,
+            'lease_start_date' => '2026-02-01',
+            'lease_end_date' => '2026-12-31',
+        ])
+        ->assertSessionHasErrors('lease_start_date');
+
+    $this->actingAs($user)
+        ->post(route('units.start-new-lease', $unit))
+        ->assertRedirect(route('units.edit', $unit))
+        ->assertSessionHas('error');
+
+    Carbon::setTestNow();
+});
+
+test('deactivating a fixed term lease on the end date sets lease ended reason', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-15'));
+
+    [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
+    $unit = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'tenant_id' => $tenant->id,
+        'unit_address' => 'A1',
+        'lease_start_date' => '2026-01-01',
+        'lease_end_date' => '2026-12-31',
+        'rental_active' => true,
+        'unit_custom_id' => '1',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('units.deactivate', $unit), [
+            'lease_deactivated_on' => '2026-12-31',
+            'lease_end_reason' => LeaseEndReason::LeaseEnded->value,
+        ])
+        ->assertRedirect(route('units.show', $unit))
+        ->assertSessionHas('success');
+
+    $unit->refresh();
+
+    expect($unit->lease_deactivated)->toBeTrue()
+        ->and($unit->lease_deactivated_on?->format('Y-m-d'))->toBe('2026-12-31')
+        ->and($unit->lease_end_reason)->toBe(LeaseEndReason::LeaseEnded)
+        ->and($unit->rental_active)->toBeFalse()
+        ->and($unit->unit_custom_id)->toBe('1')
+        ->and($unit->canStartOrRenewLease())->toBeTrue();
+
+    Carbon::setTestNow();
+});
+
+test('deactivating before the lease end date requires premature confirmation', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-15'));
+
+    [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
+    $unit = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'tenant_id' => $tenant->id,
+        'unit_address' => 'A1',
+        'lease_start_date' => '2026-01-01',
+        'lease_end_date' => '2026-12-31',
+        'rental_active' => true,
+        'unit_custom_id' => '1',
+    ]);
+
+    $this->actingAs($user)
+        ->from(route('units.edit', $unit))
+        ->post(route('units.deactivate', $unit), [
+            'lease_deactivated_on' => '2026-08-01',
+            'lease_end_reason' => LeaseEndReason::PrematureCancellation->value,
+        ])
+        ->assertRedirect(route('units.edit', $unit))
+        ->assertSessionHasErrors('premature_confirmed');
+
+    $this->actingAs($user)
+        ->post(route('units.deactivate', $unit), [
+            'lease_deactivated_on' => '2026-08-01',
+            'lease_end_reason' => LeaseEndReason::PrematureCancellation->value,
+            'premature_confirmed' => '1',
+        ])
+        ->assertRedirect(route('units.show', $unit));
+
+    expect($unit->fresh()->lease_end_reason)->toBe(LeaseEndReason::PrematureCancellation);
+
+    Carbon::setTestNow();
+});
+
+test('deactivating a month to month lease sets month to month ended', function () {
+    [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
+    $unit = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'tenant_id' => $tenant->id,
+        'unit_address' => 'A1',
+        'month_to_month' => true,
+        'month_to_month_start_date' => '2026-07-01',
+        'rental_active' => true,
+        'unit_custom_id' => '1',
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('units.deactivate', $unit), [
+            'lease_deactivated_on' => '2026-09-15',
+            'lease_end_reason' => LeaseEndReason::MonthToMonthEnded->value,
+        ])
+        ->assertRedirect(route('units.show', $unit));
+
+    expect($unit->fresh()->lease_end_reason)->toBe(LeaseEndReason::MonthToMonthEnded)
+        ->and($unit->fresh()->month_to_month)->toBeTrue();
+});
+
+test('renew lease keeps the tenant and accepts new dates including past dates', function () {
+    Carbon::setTestNow(Carbon::parse('2026-08-15'));
+
+    [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
+    $unit = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'tenant_id' => $tenant->id,
+        'unit_address' => 'A1',
+        'lease_start_date' => '2025-01-01',
+        'lease_end_date' => '2026-07-31',
+        'lease_deactivated' => true,
+        'lease_deactivated_on' => '2026-07-31',
+        'lease_end_reason' => LeaseEndReason::LeaseEnded,
+        'rental_active' => false,
+        'unit_custom_id' => null,
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('units.edit', ['unit' => $unit, 'lease_mode' => 'renew']))
+        ->assertSuccessful()
+        ->assertSee('Renewing lease');
+
+    $this->actingAs($user)
+        ->put(route('units.update', $unit), [
+            'property_id' => $property->id,
+            'landlord_id' => $landlord->id,
+            'tenant_id' => $tenant->id,
+            'renewing' => '1',
+            'lease_start_date' => '2024-01-01',
+            'lease_end_date' => '2024-12-31',
+        ])
+        ->assertRedirect(route('units.show', $unit))
+        ->assertSessionHasNoErrors();
+
+    $unit->refresh();
+
+    expect($unit->tenant_id)->toBe($tenant->id)
+        ->and($unit->lease_start_date?->format('Y-m-d'))->toBe('2024-01-01')
+        ->and($unit->lease_end_date?->format('Y-m-d'))->toBe('2024-12-31')
+        ->and($unit->lease_deactivated)->toBeFalse()
+        ->and($unit->lease_end_reason)->toBeNull()
+        ->and($unit->rental_active)->toBeFalse();
+
+    Carbon::setTestNow();
+});
+
+test('new lease clears tenant dates and shows an editable save form', function () {
+    [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
+    $unit = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'tenant_id' => $tenant->id,
+        'unit_address' => 'A1',
+        'lease_deactivated' => true,
+        'lease_deactivated_on' => '2026-07-31',
+        'lease_end_reason' => LeaseEndReason::LeaseEnded,
+        'lease_start_date' => '2025-01-01',
+        'lease_end_date' => '2026-07-31',
+        'rental_active' => false,
+    ]);
+
+    $this->actingAs($user)
+        ->post(route('units.start-new-lease', $unit))
+        ->assertRedirect(route('units.edit', ['unit' => $unit, 'lease_mode' => 'new']));
+
+    $unit->refresh();
+
+    expect($unit->tenant_id)->toBeNull()
+        ->and($unit->lease_start_date)->toBeNull()
+        ->and($unit->lease_end_date)->toBeNull()
+        ->and($unit->lease_deactivated)->toBeFalse()
+        ->and($unit->lease_end_reason)->toBeNull()
+        ->and($unit->isBlankLease())->toBeTrue();
+
+    $this->actingAs($user)
+        ->get(route('units.edit', $unit))
+        ->assertSuccessful()
+        ->assertSee('Starting a new lease')
+        ->assertSee('Save', false);
+});
