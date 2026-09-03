@@ -2,6 +2,7 @@
 
 use App\Enums\AppRole;
 use App\Enums\LeaseEndReason;
+use App\Enums\LicenceTier;
 use App\Enums\UnitConfiguration;
 use App\Models\Landlord;
 use App\Models\Property;
@@ -31,19 +32,20 @@ function multiUnitManager(): array
     $user = User::factory()->create();
     $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
     $portfolio = PropertyManager::factory()->for($user)->create();
+    $portfolio->applyLicence(LicenceTier::Five);
     $property = Property::factory()->for($portfolio)->create([
         'unit_configuration' => UnitConfiguration::Multiple,
     ]);
     $landlord = Landlord::factory()->for($portfolio)->create();
     $tenant = Tenant::factory()->for($portfolio)->create();
 
-    return [$user->fresh(['propertyManager', 'roles']), $portfolio, $property, $landlord, $tenant];
+    return [$user->fresh(['propertyManager', 'roles']), $portfolio->fresh(), $property, $landlord, $tenant];
 }
 
 test('multiple unit property details lists unit name rental id and lease status', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = multiUnitManager();
 
-    Unit::factory()->create([
+    $unit = Unit::factory()->create([
         'property_manager_id' => $portfolio->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
@@ -55,6 +57,7 @@ test('multiple unit property details lists unit name rental id and lease status'
         'month_to_month_start_date' => '2026-07-01',
         'rental_active' => true,
     ]);
+    activateRentalPortfolioFor($user, [$unit]);
 
     $this->actingAs($user)
         ->get(route('property-details.show', $property))
@@ -92,6 +95,7 @@ test('multiple units on one property get sequential rental ids', function () {
         'unit_custom_id' => null,
         'rental_active' => false,
     ]);
+    activateUnitLeaseAccess($user, $unitA, $landlord);
 
     $this->actingAs($user)
         ->put(route('units.update', $unitA), [
@@ -160,6 +164,7 @@ test('legacy non numeric rental ids are replaced with sequential numbers for act
         'month_to_month' => false,
         'rental_active' => false,
     ]);
+    activateRentalPortfolioFor($user, [$unit]);
     $portfolio->update(['rental_id_sequence' => 0]);
 
     $this->actingAs($user)
@@ -180,7 +185,7 @@ test('legacy non numeric rental ids are replaced with sequential numbers for act
 test('sequential rental ids skip numbers already used in the portfolio', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = multiUnitManager();
 
-    Unit::factory()->create([
+    $taken = Unit::factory()->create([
         'property_manager_id' => $portfolio->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
@@ -203,6 +208,7 @@ test('sequential rental ids skip numbers already used in the portfolio', functio
         'unit_custom_id' => null,
         'rental_active' => false,
     ]);
+    activateRentalPortfolioFor($user, [$taken]);
 
     $this->actingAs($user)
         ->put(route('units.update', $unit), [
@@ -228,6 +234,7 @@ test('multi unit property show lists each unit separately with its own edit link
         'tenant_id' => $tenant->id,
         'unit_name' => 'Coffee Shop',
         'unit_address' => 'Ground floor',
+        'unit_custom_id' => '40',
     ]);
     $unitB = Unit::factory()->create([
         'property_manager_id' => $portfolio->id,
@@ -236,7 +243,9 @@ test('multi unit property show lists each unit separately with its own edit link
         'tenant_id' => null,
         'unit_name' => 'Chop Stix',
         'unit_address' => 'First floor',
+        'unit_custom_id' => '41',
     ]);
+    activateRentalPortfolioFor($user, [$unitA, $unitB]);
 
     $this->actingAs($user)
         ->get(route('properties.show', $property))
@@ -262,6 +271,7 @@ test('each unit on a multi unit property can be edited individually', function (
         'tenant_id' => $tenant->id,
         'unit_name' => 'Old A',
         'unit_address' => 'Old address A',
+        'unit_custom_id' => '50',
     ]);
     $unitB = Unit::factory()->create([
         'property_manager_id' => $portfolio->id,
@@ -270,7 +280,9 @@ test('each unit on a multi unit property can be edited individually', function (
         'tenant_id' => null,
         'unit_name' => 'Old B',
         'unit_address' => 'Old address B',
+        'unit_custom_id' => '51',
     ]);
+    activateRentalPortfolioFor($user, [$unitA, $unitB]);
 
     $this->actingAs($user)
         ->get(route('properties.units.edit', [$property, $unitA]))
@@ -304,13 +316,14 @@ test('each unit on a multi unit property can be edited individually', function (
 test('adding a unit from a property captures physical details without a lease', function () {
     [$user, $portfolio, $property, $landlord] = multiUnitManager();
 
-    Unit::factory()->create([
+    $existing = Unit::factory()->create([
         'property_manager_id' => $portfolio->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
         'unit_name' => 'Existing',
         'unit_address' => 'Taken address',
     ]);
+    activateUnitLeaseAccess($user, $existing, $landlord);
 
     $this->actingAs($user)
         ->get(route('properties.units.create', $property))
@@ -349,12 +362,13 @@ test('adding a unit from a property captures physical details without a lease', 
 test('unit address must be unique within the property', function () {
     [$user, $portfolio, $property, $landlord] = multiUnitManager();
 
-    Unit::factory()->create([
+    $existing = Unit::factory()->create([
         'property_manager_id' => $portfolio->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
         'unit_address' => 'Shop A',
     ]);
+    activateUnitLeaseAccess($user, $existing, $landlord);
 
     $this->actingAs($user)
         ->from(route('properties.units.create', $property))
@@ -369,12 +383,13 @@ test('unit address must be unique within the property', function () {
 test('unit address uniqueness can be checked live while adding a unit', function () {
     [$user, $portfolio, $property, $landlord] = multiUnitManager();
 
-    Unit::factory()->create([
+    $existing = Unit::factory()->create([
         'property_manager_id' => $portfolio->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
         'unit_address' => 'Shop A',
     ]);
+    activateUnitLeaseAccess($user, $existing, $landlord);
 
     $this->actingAs($user)
         ->get(route('properties.units.create', $property))

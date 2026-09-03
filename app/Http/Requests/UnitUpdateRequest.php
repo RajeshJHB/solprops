@@ -25,7 +25,7 @@ class UnitUpdateRequest extends FormRequest
     {
         /** @var Unit $unit */
         $unit = $this->route('unit');
-        $portfolioId = $this->user()?->propertyManager?->id;
+        $portfolioId = $this->user()?->activeWorkspaceId();
 
         return [
             'property_id' => [

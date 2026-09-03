@@ -33,7 +33,7 @@
                         <tr>
                             <td class="px-3 py-3 font-medium">{{ $property->building_nick_name }}</td>
                             <td class="px-3 py-3">{{ $property->building_name }}</td>
-                            <td class="px-3 py-3 font-mono">{{ $unit && $unit->unit_custom_id ? $unit->rentalIdLabel() : '—' }}</td>
+                            <td class="px-3 py-3 font-mono">{{ $unit?->rentalIdDisplayLabel() ?? '—' }}</td>
                             <td class="px-3 py-3">{{ $unit?->tenant?->displayName() ?: ($unit ? 'Vacant' : '—') }}</td>
                             <td class="px-3 py-3">{{ $unit ? $unit->leaseStatusLabel() : '—' }}</td>
                             <td class="px-3 py-3 text-right">
@@ -53,12 +53,9 @@
         <div class="space-y-6">
             @forelse($multipleUnitProperties as $property)
                 <div class="rounded-lg border border-slate-200">
-                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3">
-                        <div>
-                            <p class="font-semibold text-slate-900">{{ $property->building_nick_name }}</p>
-                            <p class="text-sm text-slate-600">{{ $property->building_name }} · {{ $property->units_count }} {{ $property->units_count === 1 ? 'unit' : 'units' }}</p>
-                        </div>
-                        <a href="{{ route('property-details.show', $property) }}" class="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold hover:bg-brand-hover">View units</a>
+                    <div class="border-b border-slate-200 bg-slate-50 px-4 py-3">
+                        <p class="font-semibold text-slate-900">{{ $property->building_nick_name }}</p>
+                        <p class="text-sm text-slate-600">{{ $property->building_name }} · {{ $property->units_count }} {{ $property->units_count === 1 ? 'unit' : 'units' }}</p>
                     </div>
 
                     <div class="overflow-x-auto">
@@ -76,12 +73,11 @@
                                 @forelse($property->units as $unit)
                                     <tr>
                                         <td class="px-3 py-3 font-medium">{{ $unit->displayName() }}</td>
-                                        <td class="px-3 py-3 font-mono">{{ $unit->unit_custom_id ? $unit->rentalIdLabel() : '—' }}</td>
+                                        <td class="px-3 py-3 font-mono">{{ $unit->rentalIdDisplayLabel() }}</td>
                                         <td class="px-3 py-3">{{ $unit->tenant?->displayName() ?: 'Vacant' }}</td>
                                         <td class="px-3 py-3">{{ $unit->leaseStatusLabel() }}</td>
-                                        <td class="px-3 py-3 text-right space-x-3">
-                                            <a href="{{ route('units.show', $unit) }}" class="font-medium text-brand-hover hover:underline">View</a>
-                                            <a href="{{ route('units.edit', $unit) }}" class="font-medium text-slate-700 hover:underline">Lease</a>
+                                        <td class="px-3 py-3 text-right">
+                                            <a href="{{ route('units.edit', $unit) }}" class="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold hover:bg-brand-hover">Details</a>
                                         </td>
                                     </tr>
                                 @empty

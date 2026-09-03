@@ -21,7 +21,7 @@ class BankUpdateRequest extends FormRequest
     {
         /** @var Bank $bank */
         $bank = $this->route('bank');
-        $portfolioId = $this->user()?->propertyManager?->id;
+        $portfolioId = $this->user()?->activeWorkspaceId();
 
         return [
             'name' => [

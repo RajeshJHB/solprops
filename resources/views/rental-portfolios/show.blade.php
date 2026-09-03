@@ -54,7 +54,7 @@
                         <tr>
                             <td class="px-3 py-3 font-mono font-medium">{{ $lease->rentalIdLabel() }}</td>
                             <td class="px-3 py-3">{{ $lease->propertyManager?->nickname ?: '—' }}</td>
-                            <td class="px-3 py-3">{{ $lease->property->building_nick_name }}</td>
+                            <td class="px-3 py-3">{{ $lease->propertyNickName() }}</td>
                             <td class="px-3 py-3">{{ $lease->unitDisplayName() }}</td>
                             <td class="px-3 py-3">{{ $lease->tenant?->displayName() ?: 'Vacant' }}</td>
                             <td class="px-3 py-3">{{ $lease->leaseStatusLabel() }}</td>

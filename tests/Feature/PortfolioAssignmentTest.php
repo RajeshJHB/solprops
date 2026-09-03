@@ -117,7 +117,7 @@ test('role manager can set a users active rental portfolio from allocated portfo
     expect($user->fresh()->active_rental_portfolio_id)->toBe($portfolio->id);
 });
 
-test('dashboard shows allocated rental portfolios instead of workspace nickname', function () {
+test('dashboard lets users select an active portfolio and shows available buildings and rental ids', function () {
     $user = portfolioUser('Hidden Workspace Nick');
     $workspace = $user->propertyManager;
     $lease = leaseForWorkspace($workspace);
@@ -135,9 +135,106 @@ test('dashboard shows allocated rental portfolios instead of workspace nickname'
         ->assertSuccessful()
         ->assertSee('Active portfolio')
         ->assertSee('Visible Rental Set')
-        ->assertDontSee('Hidden Workspace Nick')
-        ->assertDontSee('Portfolio nickname')
-        ->assertDontSee('Update nickname');
+        ->assertSee('Select a portfolio to unlock its buildings and rental IDs')
+        ->assertSee('A Role Manager allocates portfolios')
+        ->assertSee('Select a portfolio above to access buildings and rental IDs')
+        ->assertDontSee('— New portfolio —')
+        ->assertDontSee('Create portfolio')
+        ->assertDontSee('Delete portfolio')
+        ->assertDontSee('Hidden Workspace Nick');
+
+    $user->forceFill(['active_rental_portfolio_id' => $portfolio->id])->save();
+
+    $this->actingAs($user->fresh(['roles', 'activeRentalPortfolio', 'rentalPortfolios']))
+        ->get(route('dashboard'))
+        ->assertSuccessful()
+        ->assertSee('Available in Visible Rental Set')
+        ->assertSee('Buildings')
+        ->assertSee('Rental IDs')
+        ->assertSee('Browse buildings')
+        ->assertSee('Browse rental IDs')
+        ->assertDontSee('Select a portfolio above to access buildings and rental IDs');
+});
+
+test('users can still manage their own portfolios via portfolio endpoints', function () {
+    $user = portfolioUser('Workspace');
+
+    $this->actingAs($user)
+        ->from(route('dashboard'))
+        ->post(route('portfolio.rental-portfolios.store'), [
+            'name' => 'My Second Book',
+        ])
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHasNoErrors();
+
+    $portfolio = RentalPortfolio::query()->where('name', 'My Second Book')->first();
+
+    expect($portfolio)->not->toBeNull()
+        ->and($portfolio->property_manager_id)->toBe($user->propertyManager->id)
+        ->and($portfolio->users()->pluck('users.id')->all())->toBe([$user->id])
+        ->and($user->fresh()->active_rental_portfolio_id)->toBe($portfolio->id);
+
+    $this->actingAs($user)
+        ->put(route('portfolio.rental-portfolios.update', $portfolio), [
+            'name' => 'Renamed Book',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($portfolio->fresh()->name)->toBe('Renamed Book');
+});
+
+test('users can delete one of their rental portfolios', function () {
+    $user = portfolioUser('Workspace');
+    $workspace = $user->propertyManager;
+
+    $keep = RentalPortfolio::factory()->create([
+        'property_manager_id' => $workspace->id,
+        'name' => 'Keep Me',
+        'created_by' => $user->id,
+    ]);
+    $keep->assignUser($user);
+
+    $remove = RentalPortfolio::factory()->create([
+        'property_manager_id' => $workspace->id,
+        'name' => 'Remove Me',
+        'created_by' => $user->id,
+    ]);
+    $remove->assignUser($user);
+    $user->forceFill(['active_rental_portfolio_id' => $remove->id])->save();
+
+    $this->actingAs($user)
+        ->from(route('dashboard'))
+        ->delete(route('portfolio.rental-portfolios.destroy', $remove))
+        ->assertRedirect(route('dashboard'))
+        ->assertSessionHasNoErrors();
+
+    expect(RentalPortfolio::query()->whereKey($remove->id)->exists())->toBeFalse()
+        ->and($user->fresh()->active_rental_portfolio_id)->toBe($keep->id);
+});
+
+test('users cannot edit or delete a rental portfolio that is not allocated to them', function () {
+    $user = portfolioUser('Workspace');
+    $other = portfolioUser('Other Workspace');
+
+    $portfolio = RentalPortfolio::factory()->create([
+        'property_manager_id' => $other->propertyManager->id,
+        'name' => 'Not Yours',
+        'created_by' => $other->id,
+    ]);
+    $portfolio->assignUser($other);
+
+    $this->actingAs($user)
+        ->put(route('portfolio.rental-portfolios.update', $portfolio), [
+            'name' => 'Stolen',
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($user)
+        ->delete(route('portfolio.rental-portfolios.destroy', $portfolio))
+        ->assertForbidden();
+
+    expect($portfolio->fresh()->name)->toBe('Not Yours');
 });
 
 test('user can switch their active rental portfolio from the dashboard', function () {

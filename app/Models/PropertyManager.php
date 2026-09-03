@@ -78,6 +78,21 @@ class PropertyManager extends Model
         return $this->hasMany(UnitLease::class);
     }
 
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    public function journalTypes(): HasMany
+    {
+        return $this->hasMany(JournalType::class);
+    }
+
+    public function journalEntries(): HasMany
+    {
+        return $this->hasMany(JournalEntry::class);
+    }
+
     public function rentalPortfolios(): HasMany
     {
         return $this->hasMany(RentalPortfolio::class);
@@ -93,6 +108,7 @@ class PropertyManager extends Model
         return $this->unitLeases()
             ->where('rental_active', true)
             ->where('lease_deactivated', false)
+            ->where('property_deleted', false)
             ->count();
     }
 

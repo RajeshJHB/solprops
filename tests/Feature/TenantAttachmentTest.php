@@ -22,12 +22,22 @@ beforeEach(function () {
     }
 });
 
-test('property managers can upload multiple tenant attachments', function () {
-    Storage::fake('local');
-
+function attachmentManager(): User
+{
     $user = User::factory()->create();
     $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
     PropertyManager::factory()->for($user)->create();
+
+    $user = $user->fresh(['propertyManager', 'roles']);
+    activateRentalPortfolioFor($user);
+
+    return $user->fresh(['propertyManager', 'roles', 'activeRentalPortfolio']);
+}
+
+test('property managers can upload multiple tenant attachments', function () {
+    Storage::fake('local');
+
+    $user = attachmentManager();
 
     $creditCheck = UploadedFile::fake()->create('credit-check.pdf', 200, 'application/pdf');
     $idCopy = UploadedFile::fake()->image('id-copy.jpg');
@@ -54,9 +64,8 @@ test('property managers can upload multiple tenant attachments', function () {
 test('property managers can download and delete tenant attachments', function () {
     Storage::fake('local');
 
-    $user = User::factory()->create();
-    $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
-    $portfolio = PropertyManager::factory()->for($user)->create();
+    $user = attachmentManager();
+    $portfolio = $user->propertyManager;
     $tenant = Tenant::factory()->for($portfolio)->create();
 
     $path = 'tenant-attachments/'.$portfolio->id.'/'.$tenant->id.'/demo.pdf';
@@ -85,9 +94,8 @@ test('property managers can download and delete tenant attachments', function ()
 test('property managers can upload attachments via dedicated endpoint', function () {
     Storage::fake('local');
 
-    $user = User::factory()->create();
-    $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
-    $portfolio = PropertyManager::factory()->for($user)->create();
+    $user = attachmentManager();
+    $portfolio = $user->propertyManager;
     $tenant = Tenant::factory()->for($portfolio)->create();
 
     $file = UploadedFile::fake()->create('credit-check.pdf', 200, 'application/pdf');
@@ -109,9 +117,8 @@ test('property managers can upload attachments via dedicated endpoint', function
 test('property managers can save attachment notes with tenant details', function () {
     Storage::fake('local');
 
-    $user = User::factory()->create();
-    $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
-    $portfolio = PropertyManager::factory()->for($user)->create();
+    $user = attachmentManager();
+    $portfolio = $user->propertyManager;
     $tenant = Tenant::factory()->for($portfolio)->create([
         'name' => 'Skye',
         'surname' => 'West',
@@ -152,9 +159,8 @@ test('property managers can save attachment notes with tenant details', function
 test('uploaded attachments remain after saving tenant details', function () {
     Storage::fake('local');
 
-    $user = User::factory()->create();
-    $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
-    $portfolio = PropertyManager::factory()->for($user)->create();
+    $user = attachmentManager();
+    $portfolio = $user->propertyManager;
     $tenant = Tenant::factory()->for($portfolio)->create([
         'name' => 'Skye',
         'surname' => 'West',
@@ -217,9 +223,8 @@ test('uploader stores files using pathname when realpath is unavailable', functi
 test('property managers can preview image and pdf attachments', function () {
     Storage::fake('local');
 
-    $user = User::factory()->create();
-    $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
-    $portfolio = PropertyManager::factory()->for($user)->create();
+    $user = attachmentManager();
+    $portfolio = $user->propertyManager;
     $tenant = Tenant::factory()->for($portfolio)->create();
 
     $path = 'tenant-attachments/'.$portfolio->id.'/'.$tenant->id.'/id.jpg';

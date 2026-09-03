@@ -49,12 +49,15 @@ test('property edit page shows unit physical fields and saves them', function ()
         'parking_covered' => 0,
         'parking_open' => 1,
         'description' => 'Old description',
+        'unit_custom_id' => '60',
     ]);
+    $user = $user->fresh(['propertyManager', 'roles']);
+    activateRentalPortfolioFor($user, [$unit]);
 
-    $this->actingAs($user->fresh(['propertyManager', 'roles']))
+    $this->actingAs($user)
         ->get(route('properties.edit', $property))
         ->assertSuccessful()
-        ->assertSee('Unit')
+        ->assertSee('Details')
         ->assertSee('Unit name')
         ->assertSee('Unit address')
         ->assertSee('Unit address cannot be changed after the unit is created.')
@@ -108,7 +111,11 @@ test('property edit page shows unit physical fields and saves them', function ()
         ->assertSee('Corner flat')
         ->assertSee('Old address')
         ->assertSee('65m2')
-        ->assertSee('Corner unit with balcony');
+        ->assertSee('Corner unit with balcony')
+        ->assertSee('Details')
+        ->assertSee('Edit Details')
+        ->assertDontSee('>Units</h2>', false)
+        ->assertDontSee('Edit unit');
 });
 
 test('unit lease update does not clear physical details set on the property page', function () {
@@ -133,9 +140,12 @@ test('unit lease update does not clear physical details set on the property page
         'kitchen' => true,
         'parking_covered' => 2,
         'description' => 'Keep description',
+        'unit_custom_id' => null,
     ]);
+    $user = $user->fresh(['propertyManager', 'roles']);
+    activateUnitLeaseAccess($user, $unit, $landlord);
 
-    $this->actingAs($user->fresh(['propertyManager', 'roles']))
+    $this->actingAs($user)
         ->put(route('units.update', $unit), [
             'property_id' => $property->id,
             'landlord_id' => $landlord->id,

@@ -16,6 +16,8 @@ use App\Models\RentalPortfolio;
 use App\Models\Tenant;
 use App\Models\Unit;
 use App\Models\UnitLease;
+use App\Support\ActiveRentalScope;
+use App\Support\PropertyInventoryRemover;
 use App\Support\UnitLeaseDocumentUploader;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -43,7 +45,6 @@ class UnitController extends Controller implements HasMiddleware
 
     public function create(Request $request): View|RedirectResponse
     {
-        $portfolio = $this->portfolio($request);
         $propertyId = $request->integer('property_id') ?: null;
 
         if (! $propertyId) {
@@ -53,7 +54,8 @@ class UnitController extends Controller implements HasMiddleware
         }
 
         $property = Property::query()->findOrFail($propertyId);
-        $this->ensurePortfolioOwns($portfolio, $property->property_manager_id);
+        $this->ensureRentalAccess($request, 'property', $property->id);
+        $workspace = $this->workspaceForProperty($request, $property);
 
         if ($property->unit_configuration === UnitConfiguration::Single && $property->units()->exists()) {
             return redirect()
@@ -64,8 +66,8 @@ class UnitController extends Controller implements HasMiddleware
         return view('units.create', [
             'property' => $property,
             'properties' => collect([$property]),
-            'landlords' => $portfolio->landlords()->with('bankAccounts.bank')->orderBy('surname')->get(),
-            'tenants' => $portfolio->tenants()->orderBy('surname')->get(),
+            'landlords' => $workspace->landlords()->with('bankAccounts.bank')->orderBy('surname')->get(),
+            'tenants' => $workspace->tenants()->orderBy('surname')->get(),
             'selectedPropertyId' => $property->id,
             'lockProperty' => true,
         ]);
@@ -73,7 +75,6 @@ class UnitController extends Controller implements HasMiddleware
 
     public function store(UnitStoreRequest $request, UnitLeaseDocumentUploader $uploader): RedirectResponse
     {
-        $portfolio = $this->portfolio($request);
         $data = $request->safe()->only([
             'property_id',
             'landlord_id',
@@ -88,8 +89,9 @@ class UnitController extends Controller implements HasMiddleware
         ]);
 
         $property = Property::query()->findOrFail($data['property_id']);
+        $this->ensureRentalAccess($request, 'property', $property->id);
+        $portfolio = $this->workspaceForProperty($request, $property);
         $landlord = Landlord::query()->findOrFail($data['landlord_id']);
-        $this->ensurePortfolioOwns($portfolio, $property->property_manager_id);
         $this->ensurePortfolioOwns($portfolio, $landlord->property_manager_id);
 
         if ($property->unit_configuration === UnitConfiguration::Single && $property->units()->exists()) {
@@ -104,7 +106,7 @@ class UnitController extends Controller implements HasMiddleware
             $this->ensurePortfolioOwns($portfolio, $tenant->property_manager_id);
         }
 
-        $data['property_manager_id'] = $portfolio->id;
+        $data['property_manager_id'] = $property->property_manager_id;
         $data['month_to_month'] = $request->boolean('month_to_month');
         $data['lease_deactivated'] = $request->boolean('lease_deactivated');
         if (! $data['month_to_month']) {
@@ -138,6 +140,11 @@ class UnitController extends Controller implements HasMiddleware
         $uploader->storeMany($unit, $this->uploadedLeaseDocuments($request));
         UnitLease::syncFromUnit($unit);
 
+        $scope = $this->rentalScope($request);
+        if (! $scope->isEmpty()) {
+            $this->attachSyncedLease($scope, $unit);
+        }
+
         return redirect()
             ->route($this->afterSaveRoute($property), $this->afterSaveParameters($property, $unit))
             ->with('success', 'Unit saved.');
@@ -145,7 +152,7 @@ class UnitController extends Controller implements HasMiddleware
 
     public function show(Request $request, Unit $unit): View
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $unit->property_manager_id);
+        $this->ensureRentalAccess($request, 'unit', $unit->id);
 
         $unit->load(['property', 'landlord', 'landlordBankAccount.bank', 'tenant', 'leaseDocuments']);
 
@@ -154,10 +161,9 @@ class UnitController extends Controller implements HasMiddleware
 
     public function edit(Request $request, Unit $unit): View
     {
-        $portfolio = $this->portfolio($request);
-        $this->ensurePortfolioOwns($portfolio, $unit->property_manager_id);
-
+        $this->ensureRentalAccess($request, 'unit', $unit->id);
         $unit->load(['property', 'leaseDocuments']);
+        $portfolio = $this->workspaceForProperty($request, $unit->property);
 
         $leaseMode = (string) ($request->query('lease_mode') ?: $request->session()->pull('lease_mode', 'view'));
 
@@ -182,8 +188,8 @@ class UnitController extends Controller implements HasMiddleware
 
     public function update(UnitUpdateRequest $request, Unit $unit, UnitLeaseDocumentUploader $uploader): RedirectResponse
     {
-        $portfolio = $this->portfolio($request);
-        $this->ensurePortfolioOwns($portfolio, $unit->property_manager_id);
+        $this->ensureRentalAccess($request, 'unit', $unit->id);
+        $portfolio = $this->workspaceForProperty($request, $unit->property);
 
         $data = $request->safe()->only([
             'landlord_id',
@@ -257,6 +263,11 @@ class UnitController extends Controller implements HasMiddleware
         $uploader->storeMany($unit, $this->uploadedLeaseDocuments($request));
         UnitLease::syncFromUnit($unit->fresh());
 
+        $scope = $this->rentalScope($request);
+        if (! $scope->isEmpty()) {
+            $this->attachSyncedLease($scope, $unit->fresh());
+        }
+
         if (filled($previousRentalId) && filled($data['unit_custom_id']) && $previousRentalId !== $data['unit_custom_id']) {
             RentalPortfolio::propagateSuccessorRentalId(
                 $portfolio->id,
@@ -272,23 +283,27 @@ class UnitController extends Controller implements HasMiddleware
             ->with('success', $renewing ? 'Lease renewed.' : 'Unit updated.');
     }
 
-    public function destroy(Request $request, Unit $unit): RedirectResponse
+    public function destroy(Request $request, Unit $unit, PropertyInventoryRemover $remover): RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $unit->property_manager_id);
+        $this->ensureRentalAccess($request, 'unit', $unit->id);
 
         $property = $unit->property;
-        $unit->load('leaseDocuments');
-        $unit->deleteLeaseDocuments();
-        $unit->delete();
+        $propertyDeleted = $remover->removeUnit($unit);
+
+        if ($propertyDeleted) {
+            return redirect()
+                ->route('properties.index')
+                ->with('success', 'Unit and property deleted. Rental IDs were kept as Deleted Prop.');
+        }
 
         return redirect()
             ->route('property-details.show', $property)
-            ->with('success', 'Unit deleted.');
+            ->with('success', 'Unit deleted. Rental IDs were kept as Deleted Prop.');
     }
 
     public function startNewLease(Request $request, Unit $unit): RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $unit->property_manager_id);
+        $this->ensureRentalAccess($request, 'unit', $unit->id);
 
         if (! $unit->canStartOrRenewLease()) {
             return redirect()
@@ -307,7 +322,7 @@ class UnitController extends Controller implements HasMiddleware
 
     public function deactivate(UnitDeactivateRequest $request, Unit $unit): RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $unit->property_manager_id);
+        $this->ensureRentalAccess($request, 'unit', $unit->id);
 
         $reason = LeaseEndReason::from($request->validated('lease_end_reason'));
         $unit->deactivateLease($request->validated('lease_deactivated_on'), $reason);
@@ -346,6 +361,18 @@ class UnitController extends Controller implements HasMiddleware
                 return is_string($pathname) && $pathname !== '' && is_file($pathname);
             }
         ));
+    }
+
+    private function attachSyncedLease(ActiveRentalScope $scope, Unit $unit): void
+    {
+        $lease = UnitLease::query()
+            ->where('unit_id', $unit->id)
+            ->where('rental_id', $unit->unit_custom_id)
+            ->first();
+
+        if ($lease) {
+            $scope->attachUnitLease($lease);
+        }
     }
 
     private function wouldConsumeActiveRentalSlot(

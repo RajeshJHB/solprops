@@ -56,7 +56,10 @@ function startNewLeaseContext(): array
         'unit_custom_id' => null,
     ]);
 
-    return [$user->fresh(['propertyManager', 'roles']), $portfolio, $property, $landlord, $tenant, $unit];
+    $user = $user->fresh(['propertyManager', 'roles']);
+    activateUnitLeaseAccess($user, $unit, $landlord);
+
+    return [$user, $portfolio, $property, $landlord, $tenant, $unit];
 }
 
 test('start new lease clears tenant dates attachments and rental fields', function () {
@@ -113,6 +116,7 @@ test('start new lease is blocked while the lease is still active', function () {
         'rental_active' => true,
         'unit_custom_id' => '1',
     ]);
+    activateRentalPortfolioFor($user, [$unit]);
 
     $this->actingAs($user)
         ->get(route('units.edit', $unit))

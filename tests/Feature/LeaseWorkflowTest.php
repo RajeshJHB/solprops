@@ -41,16 +41,26 @@ function workflowManager(): array
     return [$user->fresh(['propertyManager', 'roles']), $portfolio, $property, $landlord, $tenant];
 }
 
-test('active lease edit page is read only and blocks new or renew actions', function () {
-    Carbon::setTestNow(Carbon::parse('2026-07-15'));
-
-    [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
-    $unit = Unit::factory()->create([
+function createWorkflowUnit(User $user, PropertyManager $portfolio, Property $property, Landlord $landlord, Tenant $tenant, array $overrides = []): Unit
+{
+    $unit = Unit::factory()->create(array_merge([
         'property_manager_id' => $portfolio->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
         'tenant_id' => $tenant->id,
         'unit_address' => 'A1',
+    ], $overrides));
+
+    activateUnitLeaseAccess($user, $unit, $landlord);
+
+    return $unit;
+}
+
+test('active lease edit page is read only and blocks new or renew actions', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-15'));
+
+    [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
+    $unit = createWorkflowUnit($user, $portfolio, $property, $landlord, $tenant, [
         'lease_start_date' => '2026-01-01',
         'lease_end_date' => '2026-12-31',
         'rental_active' => true,
@@ -86,12 +96,7 @@ test('deactivating a fixed term lease on the end date sets lease ended reason', 
     Carbon::setTestNow(Carbon::parse('2026-07-15'));
 
     [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
-    $unit = Unit::factory()->create([
-        'property_manager_id' => $portfolio->id,
-        'property_id' => $property->id,
-        'landlord_id' => $landlord->id,
-        'tenant_id' => $tenant->id,
-        'unit_address' => 'A1',
+    $unit = createWorkflowUnit($user, $portfolio, $property, $landlord, $tenant, [
         'lease_start_date' => '2026-01-01',
         'lease_end_date' => '2026-12-31',
         'rental_active' => true,
@@ -122,12 +127,7 @@ test('deactivating before the lease end date requires premature confirmation', f
     Carbon::setTestNow(Carbon::parse('2026-07-15'));
 
     [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
-    $unit = Unit::factory()->create([
-        'property_manager_id' => $portfolio->id,
-        'property_id' => $property->id,
-        'landlord_id' => $landlord->id,
-        'tenant_id' => $tenant->id,
-        'unit_address' => 'A1',
+    $unit = createWorkflowUnit($user, $portfolio, $property, $landlord, $tenant, [
         'lease_start_date' => '2026-01-01',
         'lease_end_date' => '2026-12-31',
         'rental_active' => true,
@@ -158,12 +158,7 @@ test('deactivating before the lease end date requires premature confirmation', f
 
 test('deactivating a month to month lease sets month to month ended', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
-    $unit = Unit::factory()->create([
-        'property_manager_id' => $portfolio->id,
-        'property_id' => $property->id,
-        'landlord_id' => $landlord->id,
-        'tenant_id' => $tenant->id,
-        'unit_address' => 'A1',
+    $unit = createWorkflowUnit($user, $portfolio, $property, $landlord, $tenant, [
         'month_to_month' => true,
         'month_to_month_start_date' => '2026-07-01',
         'rental_active' => true,
@@ -185,12 +180,7 @@ test('renew lease keeps the tenant and accepts new dates including past dates', 
     Carbon::setTestNow(Carbon::parse('2026-08-15'));
 
     [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
-    $unit = Unit::factory()->create([
-        'property_manager_id' => $portfolio->id,
-        'property_id' => $property->id,
-        'landlord_id' => $landlord->id,
-        'tenant_id' => $tenant->id,
-        'unit_address' => 'A1',
+    $unit = createWorkflowUnit($user, $portfolio, $property, $landlord, $tenant, [
         'lease_start_date' => '2025-01-01',
         'lease_end_date' => '2026-07-31',
         'lease_deactivated' => true,
@@ -231,12 +221,7 @@ test('renew lease keeps the tenant and accepts new dates including past dates', 
 
 test('new lease clears tenant dates and shows an editable save form', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = workflowManager();
-    $unit = Unit::factory()->create([
-        'property_manager_id' => $portfolio->id,
-        'property_id' => $property->id,
-        'landlord_id' => $landlord->id,
-        'tenant_id' => $tenant->id,
-        'unit_address' => 'A1',
+    $unit = createWorkflowUnit($user, $portfolio, $property, $landlord, $tenant, [
         'lease_deactivated' => true,
         'lease_deactivated_on' => '2026-07-31',
         'lease_end_reason' => LeaseEndReason::LeaseEnded,

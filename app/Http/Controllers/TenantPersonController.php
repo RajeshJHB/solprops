@@ -27,7 +27,8 @@ class TenantPersonController extends Controller implements HasMiddleware
 
     public function store(TenantPersonStoreRequest $request, Tenant $tenant): RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $tenant->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $tenant->property_manager_id);
 
         $data = $request->validated();
         $data['sort_order'] = ((int) $tenant->people()->where('kind', $data['kind'])->max('sort_order')) + 1;
@@ -44,7 +45,8 @@ class TenantPersonController extends Controller implements HasMiddleware
         Tenant $tenant,
         TenantPerson $person,
     ): RedirectResponse {
-        $this->ensurePortfolioOwns($this->portfolio($request), $tenant->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $tenant->property_manager_id);
         abort_unless($person->tenant_id === $tenant->id, 404);
 
         $person->update($request->validated());
@@ -56,7 +58,8 @@ class TenantPersonController extends Controller implements HasMiddleware
 
     public function destroy(Request $request, Tenant $tenant, TenantPerson $person): RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $tenant->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $tenant->property_manager_id);
         abort_unless($person->tenant_id === $tenant->id, 404);
 
         $kind = $person->kind->label();

@@ -36,7 +36,8 @@ class TenantAttachmentController extends Controller implements HasMiddleware
         Tenant $tenant,
         TenantAttachmentUploader $uploader,
     ): RedirectResponse {
-        $this->ensurePortfolioOwns($this->portfolio($request), $tenant->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $tenant->property_manager_id);
 
         $files = $this->uploadedAttachments($request);
 
@@ -96,7 +97,8 @@ class TenantAttachmentController extends Controller implements HasMiddleware
 
     private function authorizeAttachment(Request $request, Tenant $tenant, TenantAttachment $attachment): void
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $tenant->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $tenant->property_manager_id);
         abort_unless($attachment->tenant_id === $tenant->id, 404);
     }
 

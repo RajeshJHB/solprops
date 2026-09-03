@@ -19,7 +19,7 @@ class PropertyStoreRequest extends FormRequest
      */
     public function rules(): array
     {
-        $portfolioId = $this->user()?->propertyManager?->id;
+        $portfolioId = $this->user()?->activeWorkspaceId();
 
         return [
             'building_name' => ['required', 'string', 'max:255'],

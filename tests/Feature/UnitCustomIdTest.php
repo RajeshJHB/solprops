@@ -62,9 +62,12 @@ test('rental id is kept after deactivation and a new number is issued on reactiv
 
     $portfolio->update(['rental_id_sequence' => 1]);
 
+    $user = $user->fresh(['propertyManager', 'roles']);
+    activateRentalPortfolioFor($user, [$unit]);
+
     expect($unit->rentalIdLabel())->toBe('Rental ID 1');
 
-    $this->actingAs($user->fresh(['propertyManager', 'roles']))
+    $this->actingAs($user)
         ->post(route('units.deactivate', $unit), [
             'lease_deactivated_on' => '2026-07-10',
             'lease_end_reason' => LeaseEndReason::MonthToMonthEnded->value,

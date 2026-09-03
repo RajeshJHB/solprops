@@ -26,7 +26,8 @@ class LandlordBankAccountController extends Controller implements HasMiddleware
 
     public function store(LandlordBankAccountStoreRequest $request, Landlord $landlord): RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $landlord->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $landlord->property_manager_id);
 
         $landlord->bankAccounts()->create($request->validated());
 
@@ -35,7 +36,8 @@ class LandlordBankAccountController extends Controller implements HasMiddleware
 
     public function destroy(Request $request, Landlord $landlord, LandlordBankAccount $bankAccount): RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $landlord->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $landlord->property_manager_id);
         abort_unless($bankAccount->landlord_id === $landlord->id, 404);
 
         $bankAccount->delete();

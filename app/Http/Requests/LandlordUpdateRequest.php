@@ -22,7 +22,7 @@ class LandlordUpdateRequest extends FormRequest
     {
         /** @var Landlord $landlord */
         $landlord = $this->route('landlord');
-        $portfolioId = $this->user()?->propertyManager?->id;
+        $portfolioId = $this->user()?->activeWorkspaceId();
 
         return [
             'unique_code' => [

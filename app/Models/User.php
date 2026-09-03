@@ -74,6 +74,23 @@ class User extends Authenticatable implements MustVerifyEmail
             ->withTimestamps();
     }
 
+    /**
+     * Property manager workspace for the user's active rental portfolio,
+     * used when creating or validating scoped masters (banks, landlords, etc.).
+     */
+    public function activeWorkspaceId(): ?int
+    {
+        $fromRentalPortfolio = $this->activeRentalPortfolio?->property_manager_id;
+
+        if ($fromRentalPortfolio) {
+            return (int) $fromRentalPortfolio;
+        }
+
+        return $this->active_property_manager_id
+            ? (int) $this->active_property_manager_id
+            : null;
+    }
+
     public function hasRole(int $roleNumber): bool
     {
         return $this->roles()->where('number', $roleNumber)->exists();

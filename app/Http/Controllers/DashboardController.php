@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\PropertyManagerProvisioner;
+use App\Support\ActiveRentalScope;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -35,8 +36,19 @@ class DashboardController extends Controller
             'activeRentalPortfolio',
         ]);
 
+        $scope = ActiveRentalScope::forUser($user);
+        $buildingCount = 0;
+        $rentalIdCount = 0;
+
+        if (! $scope->isEmpty()) {
+            $buildingCount = $scope->propertyIds()->count();
+            $rentalIdCount = $scope->unitLeaseIds()->count();
+        }
+
         return view('dashboard', [
             'user' => $user,
+            'buildingCount' => $buildingCount,
+            'rentalIdCount' => $rentalIdCount,
         ]);
     }
 }

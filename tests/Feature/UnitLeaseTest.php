@@ -43,9 +43,9 @@ function leaseManager(): array
     return [$user->fresh(['propertyManager', 'roles']), $portfolio, $property, $landlord, $tenant];
 }
 
-function createLeaseUnit(PropertyManager $portfolio, Property $property, Landlord $landlord, Tenant $tenant, array $overrides = []): Unit
+function createLeaseUnit(User $user, PropertyManager $portfolio, Property $property, Landlord $landlord, Tenant $tenant, array $overrides = []): Unit
 {
-    return Unit::factory()->create(array_merge([
+    $unit = Unit::factory()->create(array_merge([
         'property_manager_id' => $portfolio->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
@@ -55,12 +55,16 @@ function createLeaseUnit(PropertyManager $portfolio, Property $property, Landlor
         'month_to_month' => false,
         'unit_custom_id' => null,
     ], $overrides));
+
+    activateUnitLeaseAccess($user, $unit, $landlord);
+
+    return $unit;
 }
 
 test('month to month lease marks the unit active and stores lease documents', function () {
     Storage::fake('local');
     [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
-    $unit = createLeaseUnit($portfolio, $property, $landlord, $tenant, [
+    $unit = createLeaseUnit($user, $portfolio, $property, $landlord, $tenant, [
         'unit_address' => 'Unit 1',
     ]);
 
@@ -94,7 +98,7 @@ test('fixed term lease is active only when today is within the dates', function 
     Carbon::setTestNow(Carbon::parse('2026-07-15'));
 
     [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
-    $unit = createLeaseUnit($portfolio, $property, $landlord, $tenant);
+    $unit = createLeaseUnit($user, $portfolio, $property, $landlord, $tenant);
 
     $this->actingAs($user)
         ->put(route('units.update', $unit), [
@@ -147,7 +151,7 @@ test('expired fixed term can continue on a separate month to month start date', 
 
     [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
 
-    $unit = createLeaseUnit($portfolio, $property, $landlord, $tenant, [
+    $unit = createLeaseUnit($user, $portfolio, $property, $landlord, $tenant, [
         'lease_start_date' => '2025-01-01',
         'lease_end_date' => '2026-07-31',
         'month_to_month' => false,
@@ -182,7 +186,7 @@ test('expired fixed term can continue on a separate month to month start date', 
 test('month to month alone can activate without fixed term dates', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
 
-    $unit = createLeaseUnit($portfolio, $property, $landlord, $tenant, [
+    $unit = createLeaseUnit($user, $portfolio, $property, $landlord, $tenant, [
         'lease_start_date' => null,
         'lease_end_date' => null,
         'month_to_month' => false,
@@ -216,14 +220,23 @@ test('expired leases are labelled expired and inactive', function () {
     Carbon::setTestNow();
 });
 
-test('month to month is upcoming before its start date and active on or after', function () {
+test('month to month with a future start date is active for billing visibility', function () {
     Carbon::setTestNow(Carbon::parse('2026-07-15'));
 
-    expect(Unit::leaseStatus(true, null, null, monthToMonthStartDate: '2026-08-01'))->toBe('upcoming')
-        ->and(Unit::isLeaseActive(true, null, null, monthToMonthStartDate: '2026-08-01'))->toBeFalse()
+    expect(Unit::leaseStatus(true, null, null, monthToMonthStartDate: '2026-08-01'))->toBe('active')
+        ->and(Unit::isLeaseActive(true, null, null, monthToMonthStartDate: '2026-08-01'))->toBeTrue()
         ->and(Unit::leaseStatus(true, null, null, monthToMonthStartDate: '2026-07-01'))->toBe('active')
         ->and(Unit::isLeaseActive(true, null, null, monthToMonthStartDate: '2026-07-01'))->toBeTrue()
         ->and(Unit::leaseStatus(true, null, null))->toBe('inactive');
+
+    Carbon::setTestNow();
+});
+
+test('fixed term leases with a future start date are active for billing visibility', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-15'));
+
+    expect(Unit::leaseStatus(false, '2026-08-01', '2026-12-31'))->toBe('active')
+        ->and(Unit::isLeaseActive(false, '2026-08-01', '2026-12-31'))->toBeTrue();
 
     Carbon::setTestNow();
 });
@@ -233,7 +246,7 @@ test('deactivating a lease forces inactive status without clearing month to mont
 
     [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
 
-    $unit = createLeaseUnit($portfolio, $property, $landlord, $tenant, [
+    $unit = createLeaseUnit($user, $portfolio, $property, $landlord, $tenant, [
         'lease_start_date' => '2026-07-01',
         'lease_end_date' => '2026-12-31',
         'month_to_month' => true,
@@ -267,7 +280,7 @@ test('deactivating a lease forces inactive status without clearing month to mont
 test('deactivation requires a deactivation date', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
 
-    $unit = createLeaseUnit($portfolio, $property, $landlord, $tenant, [
+    $unit = createLeaseUnit($user, $portfolio, $property, $landlord, $tenant, [
         'month_to_month' => true,
         'month_to_month_start_date' => '2026-07-01',
         'rental_active' => true,
@@ -289,7 +302,7 @@ test('renewing a deactivated lease restores date based lease status', function (
 
     [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
 
-    $unit = createLeaseUnit($portfolio, $property, $landlord, $tenant, [
+    $unit = createLeaseUnit($user, $portfolio, $property, $landlord, $tenant, [
         'lease_start_date' => '2026-07-01',
         'lease_end_date' => '2026-12-31',
         'month_to_month' => false,
@@ -327,7 +340,7 @@ test('renewing a deactivated lease restores date based lease status', function (
 
 test('month to month requires its own start date', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
-    $unit = createLeaseUnit($portfolio, $property, $landlord, $tenant);
+    $unit = createLeaseUnit($user, $portfolio, $property, $landlord, $tenant);
 
     $this->actingAs($user)
         ->from(route('units.edit', $unit))

@@ -23,6 +23,7 @@
                     >
                         <option value="active" @selected($status === 'active')>Active</option>
                         <option value="inactive" @selected($status === 'inactive')>Inactive</option>
+                        <option value="deleted_prop" @selected($status === 'deleted_prop')>Deleted Prop</option>
                         <option value="all" @selected($status === 'all')>All Rental IDs</option>
                     </select>
                 </div>
@@ -64,14 +65,14 @@
                             {{ $lease->rentalIdLabel() }}
                         </td>
                         <td class="px-3 py-3">
-                            <div class="font-medium text-slate-900">{{ $lease->property->building_nick_name }}</div>
-                            <div class="text-xs text-slate-500">{{ $lease->property->building_name }}</div>
+                            <div class="font-medium text-slate-900">{{ $lease->propertyNickName() }}</div>
+                            <div class="text-xs text-slate-500">{{ $lease->propertyBuildingName() ?: '—' }}</div>
                         </td>
                         <td class="px-3 py-3">
                             <div class="font-medium text-slate-900">{{ $lease->unitDisplayName() }}</div>
                             <div class="text-xs text-slate-500">{{ $lease->unitAddress() ?: 'No address' }}</div>
                         </td>
-                        <td class="px-3 py-3">{{ $lease->landlord->displayName() }}</td>
+                        <td class="px-3 py-3">{{ $lease->landlord?->displayName() ?: '—' }}</td>
                         <td class="px-3 py-3">{{ $lease->landlordBankAccount?->label() ?: '—' }}</td>
                         <td class="px-3 py-3">{{ $lease->tenant?->displayName() ?: 'Vacant' }}</td>
                         <td class="whitespace-nowrap px-3 py-3">{{ optional($lease->lease_start_date)->format('Y-m-d') ?: '—' }}</td>
@@ -104,6 +105,8 @@
                                 No active rental records.
                             @elseif($status === 'inactive')
                                 No inactive rental records.
+                            @elseif($status === 'deleted_prop')
+                                No deleted property rental records.
                             @else
                                 No rental records yet.
                             @endif

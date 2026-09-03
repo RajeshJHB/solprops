@@ -20,10 +20,21 @@ beforeEach(function () {
     }
 });
 
-test('property managers can add unlimited tenant contacts and occupants', function () {
+function peopleManager(): User
+{
     $user = User::factory()->create();
     $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
-    $portfolio = PropertyManager::factory()->for($user)->create();
+    PropertyManager::factory()->for($user)->create();
+
+    $user = $user->fresh(['propertyManager', 'roles']);
+    activateRentalPortfolioFor($user);
+
+    return $user->fresh(['propertyManager', 'roles', 'activeRentalPortfolio']);
+}
+
+test('property managers can add unlimited tenant contacts and occupants', function () {
+    $user = peopleManager();
+    $portfolio = $user->propertyManager;
     $tenant = Tenant::factory()->for($portfolio)->create([
         'primary_phone' => '0821111111',
         'email' => 'tenant@example.com',
@@ -72,9 +83,8 @@ test('property managers can add unlimited tenant contacts and occupants', functi
 });
 
 test('property managers can update tenant contacts and occupants', function () {
-    $user = User::factory()->create();
-    $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
-    $portfolio = PropertyManager::factory()->for($user)->create();
+    $user = peopleManager();
+    $portfolio = $user->propertyManager;
     $tenant = Tenant::factory()->for($portfolio)->create();
     $contact = TenantPerson::factory()->for($tenant)->create([
         'kind' => TenantPersonKind::Contact,
@@ -109,9 +119,7 @@ test('property managers can update tenant contacts and occupants', function () {
 });
 
 test('property managers can store tenant email and id details', function () {
-    $user = User::factory()->create();
-    $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
-    PropertyManager::factory()->for($user)->create();
+    $user = peopleManager();
 
     $this->actingAs($user)
         ->post(route('tenants.store'), [

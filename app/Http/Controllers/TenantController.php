@@ -31,24 +31,28 @@ class TenantController extends Controller implements HasMiddleware
 
     public function index(Request $request): View
     {
-        $portfolio = $this->portfolio($request);
+        $workspace = $this->rentalScope($request)->workspace();
 
         return view('tenants.index', [
-            'tenants' => $portfolio->tenants()->orderBy('surname')->get(),
+            'tenants' => $workspace
+                ? $workspace->tenants()->orderBy('surname')->get()
+                : collect(),
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
+        $this->requireActiveRentalScope($request);
+
         return view('tenants.create');
     }
 
     public function store(TenantStoreRequest $request, TenantAttachmentUploader $uploader): RedirectResponse|JsonResponse
     {
-        $portfolio = $this->portfolio($request);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
         $data = $request->safe()->except(['attachments', 'note', 'credit_check']);
 
-        $tenant = $portfolio->tenants()->create($data);
+        $tenant = $workspace->tenants()->create($data);
 
         $uploader->storeMany(
             $tenant,
@@ -68,7 +72,8 @@ class TenantController extends Controller implements HasMiddleware
 
     public function show(Request $request, Tenant $tenant): View
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $tenant->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $tenant->property_manager_id);
 
         $tenant->load(['units.property', 'contacts', 'occupants', 'attachments']);
 
@@ -77,7 +82,8 @@ class TenantController extends Controller implements HasMiddleware
 
     public function edit(Request $request, Tenant $tenant): View
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $tenant->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $tenant->property_manager_id);
 
         $tenant->load(['attachments', 'contacts', 'occupants']);
 
@@ -86,8 +92,8 @@ class TenantController extends Controller implements HasMiddleware
 
     public function update(TenantUpdateRequest $request, Tenant $tenant, TenantAttachmentUploader $uploader): RedirectResponse|JsonResponse
     {
-        $portfolio = $this->portfolio($request);
-        $this->ensurePortfolioOwns($portfolio, $tenant->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $tenant->property_manager_id);
 
         $data = $request->safe()->except(['attachments', 'attachment_notes', 'note', 'credit_check']);
 
@@ -114,7 +120,8 @@ class TenantController extends Controller implements HasMiddleware
 
     public function destroy(Request $request, Tenant $tenant): RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $tenant->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $tenant->property_manager_id);
 
         $tenant->load('attachments');
 

@@ -22,7 +22,7 @@ class UnitStoreRequest extends FormRequest
      */
     public function rules(): array
     {
-        $portfolioId = $this->user()?->propertyManager?->id;
+        $portfolioId = $this->user()?->activeWorkspaceId();
 
         return [
             'property_id' => [

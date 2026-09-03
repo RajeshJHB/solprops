@@ -1,5 +1,13 @@
 <?php
 
+use App\Models\Landlord;
+use App\Models\RentalPortfolio;
+use App\Models\Unit;
+use App\Models\UnitLease;
+use App\Models\User;
+use Illuminate\Support\Collection;
+use Tests\TestCase;
+
 /*
 |--------------------------------------------------------------------------
 | Test Case
@@ -11,7 +19,7 @@
 |
 */
 
-pest()->extend(Tests\TestCase::class)
+pest()->extend(TestCase::class)
  // ->use(Illuminate\Foundation\Testing\RefreshDatabase::class)
     ->in('Feature');
 
@@ -19,11 +27,6 @@ pest()->extend(Tests\TestCase::class)
 |--------------------------------------------------------------------------
 | Expectations
 |--------------------------------------------------------------------------
-|
-| When you're writing tests, you often need to check that values meet certain conditions. The
-| "expect()" function gives you access to a set of "expectations" methods that you can use
-| to assert different things. Of course, you may extend the Expectation API at any time.
-|
 */
 
 expect()->extend('toBeOne', function () {
@@ -34,14 +37,72 @@ expect()->extend('toBeOne', function () {
 |--------------------------------------------------------------------------
 | Functions
 |--------------------------------------------------------------------------
-|
-| While Pest is very powerful out-of-the-box, you may have some testing code specific to your
-| project that you don't want to repeat in every file. Here you can also expose helpers as
-| global functions to help you to reduce the number of lines of code in your test files.
-|
 */
 
-function something()
+/**
+ * @param  iterable<int, UnitLease|Unit|int>  $leasesOrUnits
+ */
+function activateRentalPortfolioFor(User $user, iterable $leasesOrUnits = [], ?string $name = null): RentalPortfolio
 {
-    // ..
+    $workspace = $user->propertyManager
+        ?? throw new RuntimeException('User needs a property manager workspace before activating a rental portfolio.');
+
+    $leaseIds = Collection::make($leasesOrUnits)
+        ->map(function (mixed $item): ?int {
+            if ($item instanceof UnitLease) {
+                return $item->id;
+            }
+
+            if ($item instanceof Unit) {
+                return UnitLease::query()->where('unit_id', $item->id)->value('id');
+            }
+
+            return is_numeric($item) ? (int) $item : null;
+        })
+        ->filter()
+        ->values();
+
+    $portfolio = RentalPortfolio::factory()->create([
+        'property_manager_id' => $workspace->id,
+        'name' => $name ?? ('Portfolio '.$user->id.' '.uniqid()),
+        'created_by' => $user->id,
+    ]);
+
+    if ($leaseIds->isNotEmpty()) {
+        $portfolio->unitLeases()->attach($leaseIds->all());
+    }
+
+    $portfolio->assignUser($user);
+    $user->forceFill(['active_rental_portfolio_id' => $portfolio->id])->save();
+
+    return $portfolio->fresh(['unitLeases', 'users']);
+}
+
+/**
+ * Units without a rental ID have no UnitLease row yet, so portfolio membership needs a
+ * leased sibling on the same property (sibling access allows editing blank units).
+ */
+function activateUnitLeaseAccess(User $user, Unit $unit, ?Landlord $landlord = null): void
+{
+    $user->loadMissing('propertyManager');
+
+    if (filled($unit->unit_custom_id)) {
+        activateRentalPortfolioFor($user, [$unit]);
+
+        return;
+    }
+
+    $landlordId = $landlord?->id ?? $unit->landlord_id;
+
+    $stub = Unit::factory()->create([
+        'property_manager_id' => $unit->property_manager_id,
+        'property_id' => $unit->property_id,
+        'landlord_id' => $landlordId,
+        'unit_address' => 'Portfolio access stub '.$unit->id,
+        'unit_custom_id' => '900001',
+        'rental_active' => false,
+        'month_to_month' => false,
+    ]);
+
+    activateRentalPortfolioFor($user, [$stub]);
 }

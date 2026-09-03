@@ -45,4 +45,9 @@ class Property extends Model
     {
         return $this->hasMany(Unit::class);
     }
+
+    public function unitLeases(): HasMany
+    {
+        return $this->hasMany(UnitLease::class);
+    }
 }

@@ -23,7 +23,7 @@ class PropertyUpdateRequest extends FormRequest
     {
         /** @var Property $property */
         $property = $this->route('property');
-        $portfolioId = $this->user()?->propertyManager?->id;
+        $portfolioId = $this->user()?->activeWorkspaceId();
 
         return [
             'building_name' => ['required', 'string', 'max:255'],

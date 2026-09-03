@@ -7,6 +7,8 @@ use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\BankController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\JournalTypeController;
 use App\Http\Controllers\LandlordBankAccountController;
 use App\Http\Controllers\LandlordController;
 use App\Http\Controllers\LicenceController;
@@ -90,7 +92,7 @@ Route::middleware(['auth', 'verified'])->prefix('licences')->name('licences.')->
     Route::put('/{propertyManager}', [LicenceController::class, 'update'])->name('update');
 });
 
-// Rental portfolios (Role Manager only)
+// Rental portfolios (Property Managers; Role Managers can allocate across users)
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('rental-portfolios', RentalPortfolioController::class);
 });
@@ -98,8 +100,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
 // Property Manager portfolio
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::put('portfolio/active', [PortfolioController::class, 'updateActive'])->name('portfolio.active');
+    Route::post('portfolio/rental-portfolios', [PortfolioController::class, 'storeOwn'])->name('portfolio.rental-portfolios.store');
+    Route::put('portfolio/rental-portfolios/{rentalPortfolio}', [PortfolioController::class, 'updateOwn'])->name('portfolio.rental-portfolios.update');
+    Route::delete('portfolio/rental-portfolios/{rentalPortfolio}', [PortfolioController::class, 'destroyOwn'])->name('portfolio.rental-portfolios.destroy');
     Route::put('portfolio/nickname', [PortfolioController::class, 'updateNickname'])->name('portfolio.nickname');
     Route::resource('banks', BankController::class)->except(['show', 'create', 'edit']);
+    Route::resource('invoices', InvoiceController::class)->only(['create', 'store', 'show']);
+    Route::redirect('journal-types', '/debit-types');
+    Route::get('debit-types', [JournalTypeController::class, 'debits'])->name('debit-types.index');
+    Route::get('credit-types', [JournalTypeController::class, 'credits'])->name('credit-types.index');
+    Route::get('utility-types', [JournalTypeController::class, 'utilities'])->name('utility-types.index');
+    Route::resource('journal-types', JournalTypeController::class)->only(['store', 'update', 'destroy']);
     Route::resource('landlords', LandlordController::class);
     Route::post('landlords/{landlord}/bank-accounts', [LandlordBankAccountController::class, 'store'])->name('landlords.bank-accounts.store');
     Route::delete('landlords/{landlord}/bank-accounts/{bankAccount}', [LandlordBankAccountController::class, 'destroy'])->name('landlords.bank-accounts.destroy');

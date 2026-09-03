@@ -7,7 +7,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="bg-slate-50">
-    <nav class="border-b border-slate-200/80 bg-white">
+    <nav class="print:hidden border-b border-slate-200/80 bg-white">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div class="flex h-16 justify-between">
                 <div class="flex items-center gap-6">
@@ -44,16 +44,64 @@
                                 </a>
                                 @if(Auth::user()->isPropertyManager())
                                     <div class="my-1.5 border-t border-slate-100"></div>
-                                    <a href="{{ route('properties.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Properties</a>
-                                    <div class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Property Details</div>
-                                    <a href="{{ route('property-details.index') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Buildings</a>
-                                    <a href="{{ route('property-details.rental-ids') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Rental ID</a>
+                                    <a href="{{ route('properties.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Buildings</a>
+                                    @if(Auth::user()->isRoleManager() || Auth::user()->active_rental_portfolio_id)
+                                        <div class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Property Details</div>
+                                        <a href="{{ route('property-details.index') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Properties</a>
+                                        <a href="{{ route('property-details.rental-ids') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Rental ID</a>
+                                    @endif
                                     <a href="{{ route('landlords.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Landlords</a>
                                     <a href="{{ route('tenants.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Tenants</a>
                                     <a href="{{ route('banks.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Banks</a>
                                 @endif
                             </div>
                         </div>
+                        @if(Auth::user()->isPropertyManager() || Auth::user()->isRoleManager())
+                            <div class="relative" data-dropdown>
+                                <button
+                                    type="button"
+                                    data-dropdown-trigger
+                                    aria-expanded="false"
+                                    aria-haspopup="true"
+                                    class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-900 transition-colors hover:bg-brand-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 aria-expanded:bg-brand-soft"
+                                >
+                                    <span>Finance</span>
+                                    <svg class="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                    </svg>
+                                </button>
+
+                                <div
+                                    data-dropdown-panel
+                                    class="invisible absolute left-0 top-full z-50 mt-2 w-52 origin-top-left scale-95 rounded-xl border border-slate-200/80 bg-white p-1.5 opacity-0 pointer-events-none transition duration-200"
+                                >
+                                    <a
+                                        href="{{ route('invoices.create') }}"
+                                        class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft"
+                                    >
+                                        Invoice
+                                    </a>
+                                    <a
+                                        href="{{ route('debit-types.index') }}"
+                                        class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft"
+                                    >
+                                        Debit types
+                                    </a>
+                                    <a
+                                        href="{{ route('credit-types.index') }}"
+                                        class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft"
+                                    >
+                                        Credit types
+                                    </a>
+                                    <a
+                                        href="{{ route('utility-types.index') }}"
+                                        class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft"
+                                    >
+                                        Utility types
+                                    </a>
+                                </div>
+                            </div>
+                        @endif
                     @endauth
                 </div>
 
@@ -85,11 +133,11 @@
                                     <a href="{{ route('user-roles.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
                                         Assign Roles
                                     </a>
-                                    <a href="{{ route('licences.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
-                                        Licences
-                                    </a>
                                     <a href="{{ route('rental-portfolios.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
                                         Rental portfolios
+                                    </a>
+                                    <a href="{{ route('licences.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
+                                        Licences
                                     </a>
                                     <div class="my-1.5 border-t border-slate-100"></div>
                                 @endif
@@ -117,7 +165,7 @@
         </div>
     </nav>
 
-    <main class="py-10">
+    <main class="py-10 print:py-0">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             @if(session('error'))
                 <div class="mb-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
@@ -126,10 +174,12 @@
             @endif
 
             @if ($errors->any())
-                <div class="mb-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
+                <div id="validation-errors" class="mb-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
                     <ul>
-                        @foreach ($errors->all() as $error)
-                            <li>{{ $error }}</li>
+                        @foreach ($errors->getMessages() as $field => $messages)
+                            @foreach ($messages as $message)
+                                <li data-error-field="{{ $field }}">{{ $message }}</li>
+                            @endforeach
                         @endforeach
                     </ul>
                 </div>

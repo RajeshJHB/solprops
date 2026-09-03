@@ -27,26 +27,30 @@ class LandlordController extends Controller implements HasMiddleware
 
     public function index(Request $request): View
     {
-        $portfolio = $this->portfolio($request);
+        $workspace = $this->rentalScope($request)->workspace();
 
         return view('landlords.index', [
-            'landlords' => $portfolio->landlords()->withCount('bankAccounts')->orderBy('surname')->get(),
+            'landlords' => $workspace
+                ? $workspace->landlords()->withCount('bankAccounts')->orderBy('surname')->get()
+                : collect(),
         ]);
     }
 
     public function create(Request $request): View
     {
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+
         return view('landlords.create', [
-            'banks' => $this->portfolio($request)->banks()->orderBy('name')->get(),
+            'banks' => $workspace->banks()->orderBy('name')->get(),
         ]);
     }
 
     public function store(LandlordStoreRequest $request): RedirectResponse
     {
-        $portfolio = $this->portfolio($request);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
         $data = $request->safe()->except(['account_name', 'account_number', 'account_type', 'other_details', 'bank_id']);
 
-        $landlord = $portfolio->landlords()->create($data);
+        $landlord = $workspace->landlords()->create($data);
 
         if ($request->filled('account_name') && $request->filled('account_number')) {
             $landlord->bankAccounts()->create([
@@ -63,26 +67,29 @@ class LandlordController extends Controller implements HasMiddleware
 
     public function show(Request $request, Landlord $landlord): View
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $landlord->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $landlord->property_manager_id);
 
         $landlord->load(['bankAccounts.bank']);
 
         return view('landlords.show', [
             'landlord' => $landlord,
-            'banks' => $this->portfolio($request)->banks()->orderBy('name')->get(),
+            'banks' => $workspace->banks()->orderBy('name')->get(),
         ]);
     }
 
     public function edit(Request $request, Landlord $landlord): View
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $landlord->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $landlord->property_manager_id);
 
         return view('landlords.edit', compact('landlord'));
     }
 
     public function update(LandlordUpdateRequest $request, Landlord $landlord): RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $landlord->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $landlord->property_manager_id);
 
         $landlord->update($request->validated());
 
@@ -91,7 +98,8 @@ class LandlordController extends Controller implements HasMiddleware
 
     public function destroy(Request $request, Landlord $landlord): RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $landlord->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $landlord->property_manager_id);
 
         $landlord->delete();
 

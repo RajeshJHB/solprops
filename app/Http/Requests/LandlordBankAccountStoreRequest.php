@@ -18,7 +18,7 @@ class LandlordBankAccountStoreRequest extends FormRequest
      */
     public function rules(): array
     {
-        $portfolioId = $this->user()?->propertyManager?->id;
+        $portfolioId = $this->user()?->activeWorkspaceId();
 
         return [
             'bank_id' => [

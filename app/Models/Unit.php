@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\LeaseEndReason;
+use App\Enums\UnitConfiguration;
 use Carbon\CarbonInterface;
 use Database\Factories\UnitFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -134,7 +135,7 @@ class Unit extends Model
     }
 
     /**
-     * @return 'active'|'expired'|'upcoming'|'inactive'
+     * @return 'active'|'expired'|'inactive'
      */
     public static function leaseStatus(
         bool $monthToMonth,
@@ -154,13 +155,7 @@ class Unit extends Model
                 return 'inactive';
             }
 
-            $today ??= Carbon::today();
-            $m2mStart = Carbon::parse($monthToMonthStartDate)->startOfDay();
-
-            if ($today->lt($m2mStart)) {
-                return 'upcoming';
-            }
-
+            // Future starts stay Active so billing and Active filters include them.
             return 'active';
         }
 
@@ -172,8 +167,9 @@ class Unit extends Model
         $start = Carbon::parse($leaseStartDate)->startOfDay();
         $end = Carbon::parse($leaseEndDate)->startOfDay();
 
+        // Future-dated leases are Active for billing visibility.
         if ($today->lt($start)) {
-            return 'upcoming';
+            return 'active';
         }
 
         if ($today->gt($end)) {
@@ -200,7 +196,6 @@ class Unit extends Model
         return match ($this->currentLeaseStatus($today)) {
             'active' => 'Active',
             'expired' => 'Expired',
-            'upcoming' => 'Upcoming',
             default => 'Inactive',
         };
     }
@@ -219,12 +214,24 @@ class Unit extends Model
 
     public function isLeaseLocked(): bool
     {
-        return in_array($this->currentLeaseStatus(), ['active', 'upcoming'], true);
+        return $this->currentLeaseStatus() === 'active';
     }
 
     public function canStartOrRenewLease(): bool
     {
         return ! $this->isLeaseLocked();
+    }
+
+    public function deletingWouldRemoveProperty(): bool
+    {
+        $property = $this->property;
+
+        if (! $property) {
+            return false;
+        }
+
+        return $property->unit_configuration === UnitConfiguration::Single
+            || $property->units()->count() <= 1;
     }
 
     public function isBlankLease(): bool
@@ -308,6 +315,22 @@ class Unit extends Model
         }
 
         return 'Rental ID '.$this->unit_custom_id;
+    }
+
+    /**
+     * Label for property-details lists: warn when an Active lease has no rental ID.
+     */
+    public function rentalIdDisplayLabel(?CarbonInterface $today = null): string
+    {
+        if (filled($this->unit_custom_id)) {
+            return $this->rentalIdLabel();
+        }
+
+        if ($this->currentLeaseStatus($today) === 'active') {
+            return 'Rental ID not set';
+        }
+
+        return '—';
     }
 
     public function displayName(): string

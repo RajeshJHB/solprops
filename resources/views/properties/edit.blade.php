@@ -18,7 +18,7 @@
         @if($property->unit_configuration === \App\Enums\UnitConfiguration::Single)
             <div class="space-y-4 border-t border-slate-100 pt-6">
                 <div>
-                    <h2 class="text-sm font-semibold text-slate-800">Unit</h2>
+                    <h2 class="text-sm font-semibold text-slate-800">Details</h2>
                     <p class="mt-1 text-xs text-slate-500">
                         Name, address, size, rooms, parking, and description. Lease information is managed under Property Details.
                     </p>
@@ -29,6 +29,14 @@
                         'unit' => $unit,
                         'nested' => true,
                     ])
+                    <button
+                        type="submit"
+                        form="delete-unit-{{ $unit->id }}"
+                        class="rounded-lg px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+                        onclick="return confirm({{ \Illuminate\Support\Js::from('Delete this unit and the property? Related rental IDs will be kept with status Deleted Prop.') }})"
+                    >
+                        Delete unit
+                    </button>
                 @empty
                     <p class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
                         No unit yet.
@@ -73,7 +81,15 @@
             <a href="{{ route('properties.show', $property) }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</a>
         </div>
     </form>
-    <form method="POST" action="{{ route('properties.destroy', $property) }}" class="mt-8 border-t pt-6" onsubmit="return confirm('Delete this property and its units?')">
+    @if($property->unit_configuration === \App\Enums\UnitConfiguration::Single)
+        @foreach($property->units as $unit)
+            <form id="delete-unit-{{ $unit->id }}" method="POST" action="{{ route('units.destroy', $unit) }}" class="hidden">
+                @csrf
+                @method('DELETE')
+            </form>
+        @endforeach
+    @endif
+    <form method="POST" action="{{ route('properties.destroy', $property) }}" class="mt-8 border-t pt-6" onsubmit="return confirm({{ \Illuminate\Support\Js::from('Delete this property and its units? Related rental IDs will be kept with status Deleted Prop.') }})">
         @csrf
         @method('DELETE')
         <button class="text-sm font-medium text-red-600 hover:underline">Delete property</button>

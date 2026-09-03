@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class UnitLease extends Model
 {
@@ -34,6 +35,11 @@ class UnitLease extends Model
         'lease_deactivated',
         'lease_deactivated_on',
         'lease_end_reason',
+        'property_deleted',
+        'archived_property_nick_name',
+        'archived_property_name',
+        'archived_unit_name',
+        'archived_unit_address',
     ];
 
     /**
@@ -45,6 +51,7 @@ class UnitLease extends Model
             'rental_active' => 'boolean',
             'month_to_month' => 'boolean',
             'lease_deactivated' => 'boolean',
+            'property_deleted' => 'boolean',
             'lease_end_reason' => LeaseEndReason::class,
             'lease_start_date' => 'date',
             'lease_end_date' => 'date',
@@ -89,9 +96,19 @@ class UnitLease extends Model
             ->withTimestamps();
     }
 
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
+    }
+
+    public function journalEntries(): HasMany
+    {
+        return $this->hasMany(JournalEntry::class);
+    }
+
     public static function syncFromUnit(Unit $unit): void
     {
-        if (! filled($unit->unit_custom_id) || ! filled($unit->landlord_id)) {
+        if (! filled($unit->unit_custom_id)) {
             return;
         }
 
@@ -118,8 +135,15 @@ class UnitLease extends Model
         );
     }
 
+    /**
+     * @return 'active'|'expired'|'inactive'|'deleted_prop'
+     */
     public function currentLeaseStatus(?CarbonInterface $today = null): string
     {
+        if ($this->property_deleted) {
+            return 'deleted_prop';
+        }
+
         return Unit::leaseStatus(
             (bool) $this->month_to_month,
             $this->lease_start_date,
@@ -135,7 +159,7 @@ class UnitLease extends Model
         return match ($this->currentLeaseStatus($today)) {
             'active' => 'Active',
             'expired' => 'Expired',
-            'upcoming' => 'Upcoming',
+            'deleted_prop' => 'Deleted Prop',
             default => 'Inactive',
         };
     }
@@ -145,13 +169,37 @@ class UnitLease extends Model
         return 'Rental ID '.$this->rental_id;
     }
 
+    public function propertyNickName(): string
+    {
+        return $this->property?->building_nick_name
+            ?: $this->archived_property_nick_name
+            ?: '—';
+    }
+
+    public function propertyBuildingName(): string
+    {
+        return $this->property?->building_name
+            ?: $this->archived_property_name
+            ?: '';
+    }
+
     public function unitDisplayName(): string
     {
-        return $this->unit?->displayName() ?: 'Unit removed';
+        if ($this->unit) {
+            return $this->unit->displayName();
+        }
+
+        if (filled($this->archived_unit_name)) {
+            return $this->archived_unit_name;
+        }
+
+        return $this->propertyNickName() !== '—'
+            ? $this->propertyNickName()
+            : 'Building setup';
     }
 
     public function unitAddress(): ?string
     {
-        return $this->unit?->unit_address;
+        return $this->unit?->unit_address ?: $this->archived_unit_address;
     }
 }

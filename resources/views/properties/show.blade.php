@@ -27,10 +27,13 @@
     </div>
 
     <div class="space-y-4">
+        @php
+            $isSingleUnit = $property->unit_configuration === \App\Enums\UnitConfiguration::Single;
+        @endphp
         <div class="grid grid-cols-3 items-center gap-3">
-            <h2 class="justify-self-start text-lg font-semibold text-slate-900">Units</h2>
+            <h2 class="justify-self-start text-lg font-semibold text-slate-900">{{ $isSingleUnit ? 'Details' : 'Units' }}</h2>
             <div class="justify-self-center">
-                @if($property->unit_configuration === \App\Enums\UnitConfiguration::Multiple)
+                @if(! $isSingleUnit)
                     <a
                         href="{{ route('properties.units.create', $property) }}"
                         class="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold hover:bg-brand-hover"
@@ -69,7 +72,7 @@
                             href="{{ route('properties.units.edit', [$property, $unit]) }}"
                             class="rounded-lg bg-brand px-3 py-1.5 text-sm font-semibold hover:bg-brand-hover"
                         >
-                            Edit unit
+                            Edit {{ $isSingleUnit ? 'Details' : 'unit' }}
                         </a>
                     </div>
                 </div>

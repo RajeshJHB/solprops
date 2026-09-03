@@ -396,12 +396,18 @@
             <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>
         @endif
         <a href="{{ $backUrl }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">{{ $backLabel }}</a>
-        @if($unit && $isEditing)
+        @if($unit)
+            @php
+                $deletesProperty = $unit->deletingWouldRemoveProperty();
+                $deleteConfirm = $deletesProperty
+                    ? 'Delete this unit and the property? Related rental IDs will be kept with status Deleted Prop.'
+                    : 'Delete this unit? Related rental IDs will be kept with status Deleted Prop.';
+            @endphp
             <button
                 type="submit"
                 form="delete-unit"
                 class="rounded-lg px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
-                onclick="return confirm('Delete this unit?')"
+                onclick="return confirm({{ \Illuminate\Support\Js::from($deleteConfirm) }})"
             >
                 Delete unit
             </button>
@@ -504,12 +510,10 @@
             leaseStatus = statusBadges[0]?.dataset.status || 'active';
         } else if (m2m) {
             if (m2mStartDate) {
-                leaseStatus = today < m2mStartDate ? 'upcoming' : 'active';
+                leaseStatus = 'active';
             }
         } else if (leaseStart && leaseEnd) {
-            if (today < leaseStart) {
-                leaseStatus = 'upcoming';
-            } else if (today > leaseEnd) {
+            if (today > leaseEnd) {
                 leaseStatus = 'expired';
             } else {
                 leaseStatus = 'active';

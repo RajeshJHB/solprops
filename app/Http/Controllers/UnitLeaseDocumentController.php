@@ -36,7 +36,7 @@ class UnitLeaseDocumentController extends Controller implements HasMiddleware
         Unit $unit,
         UnitLeaseDocumentUploader $uploader,
     ): RedirectResponse {
-        $this->ensurePortfolioOwns($this->portfolio($request), $unit->property_manager_id);
+        $this->ensureRentalAccess($request, 'unit', $unit->id);
 
         $files = $this->uploadedDocuments($request);
 
@@ -96,7 +96,7 @@ class UnitLeaseDocumentController extends Controller implements HasMiddleware
 
     private function authorizeDocument(Request $request, Unit $unit, UnitLeaseDocument $document): void
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $unit->property_manager_id);
+        $this->ensureRentalAccess($request, 'unit', $unit->id);
         abort_unless($document->unit_id === $unit->id, 404);
     }
 

@@ -44,9 +44,13 @@ function leaseDocumentUnit(): array
         'month_to_month_start_date' => '2026-07-01',
         'rental_active' => true,
         'unit_address' => 'A1',
+        'unit_custom_id' => '1',
     ]);
 
-    return [$user->fresh(['propertyManager', 'roles']), $unit];
+    $user = $user->fresh(['propertyManager', 'roles']);
+    activateRentalPortfolioFor($user, [$unit]);
+
+    return [$user, $unit];
 }
 
 test('property managers can upload multiple lease documents on an existing unit', function () {

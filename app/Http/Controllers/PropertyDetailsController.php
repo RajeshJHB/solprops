@@ -6,7 +6,6 @@ use App\Enums\UnitConfiguration;
 use App\Http\Controllers\Concerns\ResolvesPortfolio;
 use App\Http\Middleware\EnsurePropertyManager;
 use App\Models\Property;
-use App\Models\Unit;
 use App\Models\UnitLease;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,16 +27,25 @@ class PropertyDetailsController extends Controller implements HasMiddleware
 
     public function index(Request $request): View
     {
-        $portfolio = $this->portfolio($request);
+        $scope = $this->rentalScope($request);
+        $unitIds = $scope->unitIds();
+        $unrestricted = $this->canBypassRentalScope($request);
 
-        $properties = $portfolio->properties()
+        $properties = $this->visibleProperties($request)
             ->with([
-                'units' => fn ($query) => $query
-                    ->orderBy('unit_name')
-                    ->orderBy('id')
-                    ->with(['landlord', 'tenant']),
+                'units' => fn ($query) => $unrestricted
+                    ? $query->orderBy('unit_name')->orderBy('id')->with(['landlord', 'tenant'])
+                    : $query
+                        ->whereIn('id', $unitIds->isEmpty() ? [0] : $unitIds->all())
+                        ->orderBy('unit_name')
+                        ->orderBy('id')
+                        ->with(['landlord', 'tenant']),
             ])
-            ->withCount('units')
+            ->withCount([
+                'units' => fn ($query) => $unrestricted
+                    ? $query
+                    : $query->whereIn('id', $unitIds->isEmpty() ? [0] : $unitIds->all()),
+            ])
             ->orderBy('building_name')
             ->get();
 
@@ -53,15 +61,12 @@ class PropertyDetailsController extends Controller implements HasMiddleware
 
     public function rentalIds(Request $request): View
     {
-        $portfolio = $this->portfolio($request);
-
         $status = $request->string('status')->toString();
-        if (! in_array($status, ['active', 'inactive', 'all'], true)) {
+        if (! in_array($status, ['active', 'inactive', 'deleted_prop', 'all'], true)) {
             $status = 'active';
         }
 
-        $leases = UnitLease::query()
-            ->where('property_manager_id', $portfolio->id)
+        $leases = $this->visibleUnitLeases($request)
             ->with([
                 'property',
                 'unit.leaseDocuments',
@@ -75,7 +80,10 @@ class PropertyDetailsController extends Controller implements HasMiddleware
                 fn (UnitLease $lease): bool => $lease->currentLeaseStatus() === 'active'
             ))
             ->when($status === 'inactive', fn ($collection) => $collection->filter(
-                fn (UnitLease $lease): bool => $lease->currentLeaseStatus() !== 'active'
+                fn (UnitLease $lease): bool => in_array($lease->currentLeaseStatus(), ['inactive', 'expired'], true)
+            ))
+            ->when($status === 'deleted_prop', fn ($collection) => $collection->filter(
+                fn (UnitLease $lease): bool => $lease->currentLeaseStatus() === 'deleted_prop'
             ))
             ->sortBy([
                 fn (UnitLease $lease): int => (int) $lease->rental_id,
@@ -91,20 +99,30 @@ class PropertyDetailsController extends Controller implements HasMiddleware
 
     public function show(Request $request, Property $property): View|RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $property->property_manager_id);
+        $this->ensureRentalAccess($request, 'property', $property->id);
+
+        $scope = $this->rentalScope($request);
+        $unitIds = $scope->unitIds();
+        $unrestricted = $this->canBypassRentalScope($request);
 
         // Single-unit buildings open the lease editor directly.
         if ($property->unit_configuration === UnitConfiguration::Single) {
-            $unit = $property->units()->first();
+            $unit = $unrestricted
+                ? $property->units()->first()
+                : $property->units()
+                    ->whereIn('id', $unitIds->isEmpty() ? [0] : $unitIds->all())
+                    ->first();
 
             if ($unit) {
                 return redirect()->route('units.edit', $unit);
             }
 
-            return redirect()->route('units.create', ['property_id' => $property->id]);
+            return redirect()->route('property-details.index')
+                ->with('error', 'No rental ID from your active portfolio is linked to this property.');
         }
 
-        // Multiple-unit buildings always show the full units list.
+        // Multiple-unit buildings show all units for building setup once the
+        // property is in the active portfolio (via placeholder or real leases).
         $property->load([
             'units' => fn ($query) => $query
                 ->orderBy('unit_name')

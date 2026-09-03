@@ -27,25 +27,28 @@ class BankController extends Controller implements HasMiddleware
 
     public function index(Request $request): View
     {
-        $portfolio = $this->portfolio($request);
+        $workspace = $this->rentalScope($request)->workspace();
 
         return view('banks.index', [
-            'banks' => $portfolio->banks()->orderBy('name')->get(),
+            'banks' => $workspace
+                ? $workspace->banks()->orderBy('name')->get()
+                : collect(),
         ]);
     }
 
     public function store(BankStoreRequest $request): RedirectResponse
     {
-        $portfolio = $this->portfolio($request);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
 
-        $portfolio->banks()->create($request->validated());
+        $workspace->banks()->create($request->validated());
 
         return redirect()->route('banks.index')->with('success', 'Bank added.');
     }
 
     public function update(BankUpdateRequest $request, Bank $bank): RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $bank->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $bank->property_manager_id);
 
         $bank->update($request->validated());
 
@@ -54,7 +57,8 @@ class BankController extends Controller implements HasMiddleware
 
     public function destroy(Request $request, Bank $bank): RedirectResponse
     {
-        $this->ensurePortfolioOwns($this->portfolio($request), $bank->property_manager_id);
+        $workspace = $this->requireActiveRentalScope($request)->workspace();
+        $this->ensurePortfolioOwns($workspace, $bank->property_manager_id);
 
         $bank->delete();
 

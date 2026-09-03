@@ -75,7 +75,7 @@
                                 </td>
                                 <td class="whitespace-nowrap px-3 py-2 font-mono font-medium">{{ $lease->rentalIdLabel() }}</td>
                                 <td class="px-3 py-2">{{ $lease->propertyManager?->nickname ?: '—' }}</td>
-                                <td class="px-3 py-2">{{ $lease->property->building_nick_name }}</td>
+                                <td class="px-3 py-2">{{ $lease->propertyNickName() }}</td>
                                 <td class="px-3 py-2">{{ $lease->unitDisplayName() }}</td>
                                 <td class="px-3 py-2">{{ $lease->leaseStatusLabel() }}</td>
                             </tr>

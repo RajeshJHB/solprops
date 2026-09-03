@@ -32,7 +32,7 @@ function propertyDetailsManager(): User
     return $user->fresh(['propertyManager', 'roles']);
 }
 
-test('single unit property details opens unit create when no unit exists', function () {
+test('single unit property details returns not found when property has no portfolio leases', function () {
     $user = propertyDetailsManager();
     $property = Property::factory()->for($user->propertyManager)->create([
         'unit_configuration' => UnitConfiguration::Single,
@@ -40,7 +40,7 @@ test('single unit property details opens unit create when no unit exists', funct
 
     $this->actingAs($user)
         ->get(route('property-details.show', $property))
-        ->assertRedirect(route('units.create', ['property_id' => $property->id]));
+        ->assertNotFound();
 });
 
 test('buildings page shows rental id tenant and status for single unit properties', function () {
@@ -60,7 +60,7 @@ test('buildings page shows rental id tenant and status for single unit propertie
         'tax_number' => null,
     ]);
 
-    Unit::factory()->create([
+    $unit = Unit::factory()->create([
         'property_manager_id' => $portfolio->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
@@ -70,6 +70,7 @@ test('buildings page shows rental id tenant and status for single unit propertie
         'lease_end_date' => '2026-12-31',
         'rental_active' => true,
     ]);
+    activateRentalPortfolioFor($user, [$unit]);
 
     $this->actingAs($user)
         ->get(route('property-details.index'))
@@ -84,6 +85,37 @@ test('buildings page shows rental id tenant and status for single unit propertie
         ->assertDontSee('Unit set up');
 });
 
+test('property details shows rental id not set when lease is active without a rental id', function () {
+    $user = User::factory()->create();
+    $user->roles()->attach(Role::query()->where('number', AppRole::RoleManager->value)->first());
+    PropertyManager::factory()->for($user)->create();
+    $user = $user->fresh(['propertyManager', 'roles']);
+
+    $property = Property::factory()->for($user->propertyManager)->create([
+        'building_nick_name' => 'Cu_Prop',
+        'building_name' => 'Custom Property',
+        'unit_configuration' => UnitConfiguration::Single,
+    ]);
+
+    $unit = Unit::factory()->create([
+        'property_manager_id' => $user->propertyManager->id,
+        'property_id' => $property->id,
+        'unit_custom_id' => null,
+        'lease_start_date' => '2026-01-01',
+        'lease_end_date' => '2026-12-31',
+        'rental_active' => true,
+    ]);
+
+    expect($unit->rentalIdDisplayLabel())->toBe('Rental ID not set');
+
+    $this->actingAs($user)
+        ->get(route('property-details.index'))
+        ->assertSuccessful()
+        ->assertSee('Cu_Prop')
+        ->assertSee('Active')
+        ->assertSee('Rental ID not set');
+});
+
 test('multiple unit property details shows the units list page', function () {
     $user = propertyDetailsManager();
     $property = Property::factory()->for($user->propertyManager)->create([
@@ -92,20 +124,23 @@ test('multiple unit property details shows the units list page', function () {
         'unit_configuration' => UnitConfiguration::Multiple,
     ]);
     $landlord = Landlord::factory()->for($user->propertyManager)->create();
-    Unit::factory()->create([
+    $coffeeShop = Unit::factory()->create([
         'property_manager_id' => $user->propertyManager->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
         'unit_name' => 'Coffee Shop',
         'unit_address' => 'Ground floor',
+        'unit_custom_id' => '20',
     ]);
-    Unit::factory()->create([
+    $chopStix = Unit::factory()->create([
         'property_manager_id' => $user->propertyManager->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
         'unit_name' => 'Chop Stix',
         'unit_address' => 'First floor',
+        'unit_custom_id' => '21',
     ]);
+    activateRentalPortfolioFor($user, [$coffeeShop, $chopStix]);
 
     $this->actingAs($user)
         ->get(route('property-details.show', $property))
@@ -122,7 +157,13 @@ test('multiple unit property details shows the units list page', function () {
         ->assertSee('Multiple-unit properties')
         ->assertSee('Coffee Shop')
         ->assertSee('Chop Stix')
-        ->assertSee('View units');
+        ->assertDontSee('View units')
+        ->assertSee('Details')
+        ->assertSee('href="'.route('units.edit', $coffeeShop).'"', false)
+        ->assertSee('href="'.route('units.edit', $chopStix).'"', false)
+        ->assertDontSee('href="'.route('units.show', $coffeeShop).'"', false)
+        ->assertDontSee('>View</a>', false)
+        ->assertDontSee('>Lease</a>', false);
 });
 
 test('units index redirects to property details', function () {
@@ -144,7 +185,9 @@ test('single unit lease edit back link exits to property details index', functio
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
         'unit_address' => 'A1',
+        'unit_custom_id' => '30',
     ]);
+    activateRentalPortfolioFor($user, [$unit]);
 
     $this->actingAs($user)
         ->get(route('units.edit', $unit))
@@ -173,7 +216,7 @@ test('rental id menu lists complete rental records for the portfolio', function 
         'tax_number' => null,
     ]);
 
-    Unit::factory()->create([
+    $unit = Unit::factory()->create([
         'property_manager_id' => $portfolio->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
@@ -187,6 +230,7 @@ test('rental id menu lists complete rental records for the portfolio', function 
         'month_to_month_start_date' => '2026-07-01',
         'rental_active' => true,
     ]);
+    activateRentalPortfolioFor($user, [$unit]);
 
     $this->actingAs($user)
         ->get(route('property-details.rental-ids'))
@@ -216,7 +260,7 @@ test('rental id page defaults to active and can filter inactive and all', functi
     ]);
     $landlord = Landlord::factory()->for($portfolio)->create();
 
-    Unit::factory()->create([
+    $activeUnit = Unit::factory()->create([
         'property_manager_id' => $portfolio->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
@@ -228,7 +272,7 @@ test('rental id page defaults to active and can filter inactive and all', functi
         'rental_active' => true,
     ]);
 
-    Unit::factory()->create([
+    $inactiveUnit = Unit::factory()->create([
         'property_manager_id' => $portfolio->id,
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
@@ -241,6 +285,7 @@ test('rental id page defaults to active and can filter inactive and all', functi
         'lease_deactivated_on' => '2026-06-30',
         'rental_active' => false,
     ]);
+    activateRentalPortfolioFor($user, [$activeUnit, $inactiveUnit]);
 
     $this->actingAs($user)
         ->get(route('property-details.rental-ids'))
@@ -290,6 +335,7 @@ test('deactivated rental ids remain listed after a unit receives a new rental id
         'rental_active' => true,
     ]);
     $portfolio->update(['rental_id_sequence' => 1]);
+    activateRentalPortfolioFor($user, [$unit]);
 
     $this->actingAs($user)
         ->post(route('units.deactivate', $unit), [
