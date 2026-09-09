@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Concerns;
 
 use App\Models\Unit;
+use App\Models\UnitLease;
 use Illuminate\Validation\Validator;
 
 trait ValidatesUnitLease
@@ -22,6 +23,7 @@ trait ValidatesUnitLease
         }
 
         $this->merge([
+            'editing' => $this->normalizeBooleanInput($this->input('editing')),
             'renewing' => $renewing,
             'month_to_month' => $monthToMonth,
             'lease_deactivated' => $leaseDeactivated,
@@ -33,6 +35,7 @@ trait ValidatesUnitLease
             'lease_deactivated_on' => $leaseDeactivated && $this->filled('lease_deactivated_on')
                 ? $this->input('lease_deactivated_on')
                 : null,
+            'utility_profile_id' => $this->filled('utility_profile_id') ? $this->input('utility_profile_id') : null,
         ]);
     }
 
@@ -56,6 +59,8 @@ trait ValidatesUnitLease
     {
         return [
             'renewing' => ['sometimes', 'boolean'],
+            'editing' => ['sometimes', 'boolean'],
+            'rental_id_action' => ['nullable', 'in:keep,new'],
             'lease_start_date' => ['nullable', 'date'],
             'lease_end_date' => ['nullable', 'date', 'after_or_equal:lease_start_date'],
             'month_to_month' => ['sometimes', 'boolean'],
@@ -73,10 +78,15 @@ trait ValidatesUnitLease
             /** @var Unit|null $unit */
             $unit = $this->route('unit');
 
-            if ($unit?->isLeaseLocked()) {
+            if (! $unit) {
+                $lease = $this->route('unitLease');
+                $unit = $lease instanceof UnitLease ? $lease->unit : null;
+            }
+
+            if ($unit?->isLeaseLocked() && ! $this->boolean('editing') && ! $this->boolean('renewing')) {
                 $validator->errors()->add(
                     'lease_start_date',
-                    'An active lease is read-only. Deactivate it before making changes.'
+                    'This lease is read-only. Open Edit to make changes.'
                 );
 
                 return;

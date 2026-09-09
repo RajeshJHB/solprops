@@ -27,6 +27,8 @@ class JournalTypeFactory extends Factory
             'slug' => Str::slug($name),
             'sort_order' => 0,
             'is_default' => false,
+            'calculation_factor' => 1,
+            'include_tax' => false,
         ];
     }
 }

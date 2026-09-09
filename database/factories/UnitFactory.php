@@ -26,6 +26,7 @@ class UnitFactory extends Factory
             'tenant_id' => null,
             'unit_custom_id' => null,
             'unit_name' => null,
+            'main_address' => fake()->streetAddress(),
             'rental_active' => false,
             'lease_start_date' => null,
             'lease_end_date' => null,

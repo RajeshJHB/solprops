@@ -37,7 +37,7 @@ class PortfolioController extends Controller implements HasMiddleware
 
     /**
      * Any property-manager user may create additional empty rental portfolios for themselves.
-     * Role Managers can still allocate rental IDs on the Rental portfolios admin page.
+     * Role Managers can still allocate lease IDs on the Rental portfolios admin page.
      */
     public function storeOwn(OwnRentalPortfolioStoreRequest $request): RedirectResponse
     {

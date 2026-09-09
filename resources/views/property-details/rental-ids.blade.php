@@ -1,12 +1,12 @@
 @extends('layouts.app')
 
-@section('title', 'Rental ID')
+@section('title', 'Lease ID')
 
 @section('content')
 <div class="rounded-lg border border-slate-200 bg-white p-6">
     <div class="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900">Rental ID</h1>
+            <h1 class="text-2xl font-bold text-slate-900">Lease ID</h1>
             <p class="mt-1 text-sm text-slate-600">
                 Complete rental records for the current portfolio, including deactivated IDs kept for billing.
             </p>
@@ -24,7 +24,7 @@
                         <option value="active" @selected($status === 'active')>Active</option>
                         <option value="inactive" @selected($status === 'inactive')>Inactive</option>
                         <option value="deleted_prop" @selected($status === 'deleted_prop')>Deleted Prop</option>
-                        <option value="all" @selected($status === 'all')>All Rental IDs</option>
+                        <option value="all" @selected($status === 'all')>All Lease IDs</option>
                     </select>
                 </div>
             </form>
@@ -32,11 +32,18 @@
         </div>
     </div>
 
+    @if(session('success'))
+        <div class="mb-4 rounded border border-cyan-200 bg-brand-soft px-4 py-3 text-sm">{{ session('success') }}</div>
+    @endif
+    @if(session('error'))
+        <div class="mb-4 rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{{ session('error') }}</div>
+    @endif
+
     <div class="overflow-x-auto">
         <table class="min-w-full divide-y divide-slate-200 text-sm">
             <thead class="bg-slate-50">
                 <tr>
-                    <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Rental ID</th>
+                    <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Lease ID</th>
                     <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Property</th>
                     <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Unit</th>
                     <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Landlord</th>
@@ -56,13 +63,18 @@
             <tbody class="divide-y divide-slate-100">
                 @forelse($leases as $lease)
                     @php
-                        $isCurrentOnUnit = $lease->unit
-                            && filled($lease->unit->unit_custom_id)
-                            && $lease->unit->unit_custom_id === $lease->rental_id;
+                            $isCurrentOnUnit = $lease->isCurrentOnUnit();
+                            $leaseUrl = $lease->unit
+                                ? route('units.edit', ['unit' => $lease->unit, 'from' => 'rental-ids'])
+                                : null;
                     @endphp
                     <tr>
                         <td class="whitespace-nowrap px-3 py-3 font-mono font-medium">
-                            {{ $lease->rentalIdLabel() }}
+                            @if($leaseUrl)
+                                <a href="{{ $leaseUrl }}" class="text-brand-hover hover:underline">{{ $lease->rentalIdLabel() }}</a>
+                            @else
+                                {{ $lease->rentalIdLabel() }}
+                            @endif
                         </td>
                         <td class="px-3 py-3">
                             <div class="font-medium text-slate-900">{{ $lease->propertyNickName() }}</div>
@@ -90,11 +102,8 @@
                             @endif
                         </td>
                         <td class="whitespace-nowrap px-3 py-3 text-right space-x-3">
-                            @if($lease->unit)
-                                <a href="{{ route('units.show', $lease->unit) }}" class="font-medium text-brand-hover hover:underline">View</a>
-                                @if($isCurrentOnUnit)
-                                    <a href="{{ route('units.edit', $lease->unit) }}" class="font-medium text-slate-700 hover:underline">Lease</a>
-                                @endif
+                            @if($leaseUrl && $isCurrentOnUnit)
+                                <a href="{{ $leaseUrl }}" class="font-medium text-slate-700 hover:underline">Lease</a>
                             @endif
                         </td>
                     </tr>

@@ -20,7 +20,7 @@ class IssueInvoice
     /**
      * @param  array<string, mixed>  $attributes
      */
-    public function __invoke(UnitLease $lease, array $attributes, ?User $user = null): Invoice
+    public function __invoke(UnitLease $lease, array $attributes, ?User $user = null, ?Invoice $existing = null): Invoice
     {
         $workspace = $lease->propertyManager()->firstOrFail();
         DefaultJournalTypes::ensureFor($workspace);
@@ -32,27 +32,46 @@ class IssueInvoice
             'unit',
         ]);
 
-        $lines = $this->normalizedLines($workspace, $attributes['lines'] ?? []);
+        return DB::transaction(function () use ($lease, $workspace, $attributes, $user, $existing): Invoice {
+            if (array_key_exists('utility_profile_id', $attributes)) {
+                $profileId = filled($attributes['utility_profile_id'] ?? null)
+                    ? (int) $attributes['utility_profile_id']
+                    : null;
 
-        return DB::transaction(function () use ($lease, $workspace, $attributes, $user, $lines): Invoice {
+                if ($existing === null) {
+                    $lease->assignUtilityProfile($profileId);
+                } else {
+                    $lease->utility_profile_id = $profileId;
+                }
+            }
+
+            if ($existing) {
+                $existing->journalEntries()->delete();
+            }
+
+            $lines = $this->normalizedLines(
+                $lease,
+                $workspace,
+                $attributes['lines'] ?? [],
+                $attributes['invoice_date'] ?? null,
+            );
+
             PropertyManager::query()
                 ->whereKey($workspace->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $previous = Invoice::latestForLease($lease);
-            $openingBalance = (float) ($previous?->amount ?? 0);
+            $openingBalance = $existing
+                ? (float) (Invoice::precedingForLease(
+                    $lease->id,
+                    (string) $attributes['invoice_date'],
+                    $existing->id,
+                )?->amount ?? 0)
+                : (float) (Invoice::latestForLease($lease)?->amount ?? 0);
             $month = Carbon::parse((string) $attributes['invoice_month'].'-01')->startOfMonth();
             $totals = $this->totals($lease, $openingBalance, $lines);
-            $number = (int) Invoice::query()
-                ->where('property_manager_id', $workspace->id)
-                ->max('number') + 1;
 
-            $invoice = Invoice::query()->create([
-                'property_manager_id' => $workspace->id,
-                'unit_lease_id' => $lease->id,
-                'created_by' => $user?->id,
-                'number' => $number,
+            $values = [
                 'invoice_date' => $attributes['invoice_date'],
                 'invoice_month' => $month->toDateString(),
                 'due_date' => $attributes['due_date'] ?? null,
@@ -71,7 +90,24 @@ class IssueInvoice
                 'property_name' => $lease->propertyNickName(),
                 'unit_name' => $lease->unitDisplayName(),
                 'header_snapshot' => $this->headerSnapshot($lease, $workspace),
-            ]);
+            ];
+
+            if ($existing) {
+                $existing->forceFill($values)->save();
+                $invoice = $existing;
+            } else {
+                $number = (int) Invoice::query()
+                    ->where('property_manager_id', $workspace->id)
+                    ->max('number') + 1;
+
+                $invoice = Invoice::query()->create([
+                    ...$values,
+                    'property_manager_id' => $workspace->id,
+                    'unit_lease_id' => $lease->id,
+                    'created_by' => $user?->id,
+                    'number' => $number,
+                ]);
+            }
 
             foreach ($lines as $index => $line) {
                 unset($line['slug']);
@@ -84,6 +120,10 @@ class IssueInvoice
                 ]);
             }
 
+            if ($existing) {
+                $this->cascadeLaterInvoices($invoice);
+            }
+
             return $invoice;
         });
     }
@@ -92,33 +132,36 @@ class IssueInvoice
      * @param  list<array<string, mixed>>  $lines
      * @return list<array<string, mixed>>
      */
-    private function normalizedLines(PropertyManager $workspace, array $lines): array
+    private function normalizedLines(UnitLease $lease, PropertyManager $workspace, array $lines, mixed $invoiceDate): array
     {
         $normalized = [];
 
         foreach ($lines as $line) {
-            $kind = JournalKind::tryFrom((string) ($line['kind'] ?? ''));
-
-            if ($kind === null && filled($line['journal_type_id'] ?? null) && filled($line['utility_billing'] ?? null)) {
-                $kind = JournalKind::Utility;
-            }
+            $kind = JournalKind::fromInvoiceLine($line);
 
             if ($kind === null) {
                 continue;
             }
 
-            if ($kind === JournalKind::Utility && ! filled($line['journal_type_id'] ?? null)) {
+            if (
+                $kind === JournalKind::Utility
+                && (! filled($line['journal_type_id'] ?? null) || ! filled($line['utility_billing'] ?? null))
+            ) {
                 continue;
             }
 
             $entryDate = $line['entry_date'] ?? null;
 
             if (! filled($entryDate)) {
+                $entryDate = $invoiceDate;
+            }
+
+            if (! filled($entryDate)) {
                 throw new InvalidArgumentException('Each journal line needs a date.');
             }
 
             $row = match ($kind) {
-                JournalKind::Utility => $this->utilityLine($workspace, $line, $entryDate),
+                JournalKind::Utility => $this->utilityLine($lease, $line, $entryDate),
                 JournalKind::Debit, JournalKind::Credit => $this->typedLine($workspace, $kind, $line, $entryDate),
                 JournalKind::Note => [
                     'journal_type_id' => null,
@@ -140,12 +183,14 @@ class IssueInvoice
      * @param  array<string, mixed>  $line
      * @return array<string, mixed>
      */
-    private function utilityLine(PropertyManager $workspace, array $line, mixed $entryDate): array
+    private function utilityLine(UnitLease $lease, array $line, mixed $entryDate): array
     {
         $type = JournalType::query()
-            ->where('property_manager_id', $workspace->id)
+            ->where('property_manager_id', $lease->property_manager_id)
             ->where('kind', JournalKind::Utility)
+            ->where('utility_profile_id', $lease->utility_profile_id)
             ->whereKey($line['journal_type_id'] ?? 0)
+            ->with('tariffBands')
             ->firstOrFail();
 
         $previous = $this->nullableDecimal($line['previous_reading'] ?? null);
@@ -153,8 +198,16 @@ class IssueInvoice
         $consumption = $previous !== null && $current !== null
             ? round($current - $previous, 2)
             : $this->nullableDecimal($line['consumption'] ?? null);
-        $calculated = $this->nullableDecimal($line['calculated_amount'] ?? null) ?? 0.0;
-        $charged = $this->nullableDecimal($line['charged_amount'] ?? null);
+        $calculated = $this->nullableDecimal($line['calculated_amount'] ?? null);
+
+        if ($calculated === null && $consumption !== null) {
+            $calculated = $type->calculateAmount($consumption) ?? 0.0;
+        }
+
+        $calculated ??= 0.0;
+        $charged = $this->nullableDecimal($line['charged_amount'] ?? null)
+            ?? $this->nullableDecimal($line['amount'] ?? null)
+            ?? 0.0;
 
         return [
             'journal_type_id' => $type->id,
@@ -166,7 +219,7 @@ class IssueInvoice
             'current_reading' => $current,
             'consumption' => $consumption,
             'calculated_amount' => $calculated,
-            'amount' => $charged ?? $calculated,
+            'amount' => $charged,
             'note' => $line['note'] ?? null,
             'slug' => $type->slug,
         ];
@@ -243,6 +296,23 @@ class IssueInvoice
             ->sum(fn (array $line): float => (float) $line['amount']);
 
         return round($prior + $current, 2);
+    }
+
+    private function cascadeLaterInvoices(Invoice $invoice): void
+    {
+        $previousAmount = (float) $invoice->amount;
+
+        foreach ($invoice->laterInvoices() as $later) {
+            $movement = (float) $later->amount - (float) $later->opening_balance;
+            $amount = round($previousAmount + $movement, 2);
+
+            $later->forceFill([
+                'opening_balance' => $previousAmount,
+                'amount' => $amount,
+            ])->save();
+
+            $previousAmount = $amount;
+        }
     }
 
     /**

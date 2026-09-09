@@ -61,13 +61,13 @@ class RentalPortfolioStoreRequest extends FormRequest
                 if ($selected->diff($allowed)->isNotEmpty()) {
                     $validator->errors()->add(
                         'unit_lease_ids',
-                        'You can only assign rental IDs that already belong to your portfolios.'
+                        'You can only assign lease IDs that already belong to your portfolios.'
                     );
                 }
 
                 // First lease defines workspace stamping — keep it among selected ids.
                 if ($selected->isNotEmpty() && ! UnitLease::query()->whereKey($selected->first())->exists()) {
-                    $validator->errors()->add('unit_lease_ids', 'Selected rental IDs are invalid.');
+                    $validator->errors()->add('unit_lease_ids', 'Selected lease IDs are invalid.');
                 }
             },
         ];

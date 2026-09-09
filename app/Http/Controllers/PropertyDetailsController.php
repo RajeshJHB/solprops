@@ -2,11 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\UnitConfiguration;
+use App\Actions\CreateRentableProperty;
 use App\Http\Controllers\Concerns\ResolvesPortfolio;
 use App\Http\Middleware\EnsurePropertyManager;
+use App\Http\Requests\PropertyDetailsStoreRequest;
+use App\Models\Landlord;
 use App\Models\Property;
+use App\Models\PropertyManager;
+use App\Models\Unit;
 use App\Models\UnitLease;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -27,35 +32,117 @@ class PropertyDetailsController extends Controller implements HasMiddleware
 
     public function index(Request $request): View
     {
-        $scope = $this->rentalScope($request);
-        $unitIds = $scope->unitIds();
-        $unrestricted = $this->canBypassRentalScope($request);
+        $sort = $request->string('sort')->toString();
+        $direction = $request->string('dir')->toString() === 'desc' ? 'desc' : 'asc';
+        $allowed = ['name', 'building', 'address', 'rental', 'tenant', 'status'];
 
-        $properties = $this->visibleProperties($request)
-            ->with([
-                'units' => fn ($query) => $unrestricted
-                    ? $query->orderBy('unit_name')->orderBy('id')->with(['landlord', 'tenant'])
-                    : $query
-                        ->whereIn('id', $unitIds->isEmpty() ? [0] : $unitIds->all())
-                        ->orderBy('unit_name')
-                        ->orderBy('id')
-                        ->with(['landlord', 'tenant']),
-            ])
-            ->withCount([
-                'units' => fn ($query) => $unrestricted
-                    ? $query
-                    : $query->whereIn('id', $unitIds->isEmpty() ? [0] : $unitIds->all()),
-            ])
-            ->orderBy('building_name')
-            ->get();
+        if (! in_array($sort, $allowed, true)) {
+            $sort = 'name';
+        }
+
+        $units = $this->visibleUnits($request)
+            ->with(['property', 'landlord', 'tenant'])
+            ->get()
+            ->sortBy(function (Unit $unit) use ($sort): string|int {
+                return match ($sort) {
+                    'building' => mb_strtolower($unit->buildingName().' '.$unit->buildingNickName()),
+                    'address' => mb_strtolower($unit->main_address ?: $unit->property?->building_address ?: ''),
+                    'rental' => (int) ($unit->unit_custom_id ?: 0),
+                    'tenant' => mb_strtolower($unit->tenant?->displayName() ?: 'vacant'),
+                    'status' => $unit->leaseStatusLabel(),
+                    default => mb_strtolower($unit->displayName()),
+                };
+            }, descending: $direction === 'desc')
+            ->values();
 
         return view('property-details.index', [
-            'singleUnitProperties' => $properties
-                ->filter(fn (Property $property): bool => $property->unit_configuration === UnitConfiguration::Single)
-                ->values(),
-            'multipleUnitProperties' => $properties
-                ->filter(fn (Property $property): bool => $property->unit_configuration === UnitConfiguration::Multiple)
-                ->values(),
+            'units' => $units,
+            'sort' => $sort,
+            'direction' => $direction,
+        ]);
+    }
+
+    public function create(Request $request): View
+    {
+        $workspace = $this->workspaceForPropertyCreate($request);
+
+        return view('property-details.create', [
+            'property' => null,
+            'buildings' => $this->workspaceBuildings($request)
+                ->orderBy('building_nick_name')
+                ->get(),
+            'lockBuilding' => false,
+            'landlords' => $workspace->landlords()->orderBy('surname')->get(),
+            'needsLandlord' => true,
+            'formAction' => route('property-details.store'),
+            'checkAddressUrl' => route('property-details.check-address'),
+        ]);
+    }
+
+    public function store(
+        PropertyDetailsStoreRequest $request,
+        CreateRentableProperty $createRentableProperty,
+    ): RedirectResponse {
+        $workspace = $this->workspaceForPropertyCreate($request);
+        $building = $request->selectedBuilding();
+
+        abort_unless($building !== null && (int) $building->property_manager_id === (int) $workspace->id, 404);
+
+        $landlord = Landlord::query()->findOrFail($request->validated('landlord_id'));
+        $this->ensurePortfolioOwns($workspace, $landlord->property_manager_id);
+
+        $scope = $this->rentalScope($request);
+        $createRentableProperty(
+            $workspace,
+            $building,
+            $landlord,
+            $request->physicalAttributes(),
+            $scope->isEmpty() ? null : $scope,
+        );
+
+        return redirect()
+            ->route('property-details.index')
+            ->with('success', 'Property created with an inactive lease ID.');
+    }
+
+    public function checkAddress(Request $request): JsonResponse
+    {
+        $workspace = $this->workspaceForPropertyCreate($request);
+        $address = trim((string) $request->query('unit_address', ''));
+        $propertyId = $request->integer('property_id') ?: null;
+
+        if ($address === '') {
+            return response()->json([
+                'available' => false,
+                'message' => 'Sub address is required.',
+            ]);
+        }
+
+        $building = $propertyId
+            ? Property::query()
+                ->where('property_manager_id', $workspace->id)
+                ->find($propertyId)
+            : null;
+
+        if (! $building) {
+            return response()->json([
+                'available' => false,
+                'message' => 'Choose a building first.',
+            ]);
+        }
+
+        $taken = Unit::subAddressIsTaken(
+            $workspace->id,
+            $address,
+            $building->id,
+            null,
+        );
+
+        return response()->json([
+            'available' => ! $taken,
+            'message' => $taken
+                ? 'This address is already used on this property.'
+                : 'Address is available.',
         ]);
     }
 
@@ -101,28 +188,6 @@ class PropertyDetailsController extends Controller implements HasMiddleware
     {
         $this->ensureRentalAccess($request, 'property', $property->id);
 
-        $scope = $this->rentalScope($request);
-        $unitIds = $scope->unitIds();
-        $unrestricted = $this->canBypassRentalScope($request);
-
-        // Single-unit buildings open the lease editor directly.
-        if ($property->unit_configuration === UnitConfiguration::Single) {
-            $unit = $unrestricted
-                ? $property->units()->first()
-                : $property->units()
-                    ->whereIn('id', $unitIds->isEmpty() ? [0] : $unitIds->all())
-                    ->first();
-
-            if ($unit) {
-                return redirect()->route('units.edit', $unit);
-            }
-
-            return redirect()->route('property-details.index')
-                ->with('error', 'No rental ID from your active portfolio is linked to this property.');
-        }
-
-        // Multiple-unit buildings show all units for building setup once the
-        // property is in the active portfolio (via placeholder or real leases).
         $property->load([
             'units' => fn ($query) => $query
                 ->orderBy('unit_name')
@@ -134,5 +199,20 @@ class PropertyDetailsController extends Controller implements HasMiddleware
             'property' => $property,
             'units' => $property->units,
         ]);
+    }
+
+    private function workspaceForPropertyCreate(Request $request): PropertyManager
+    {
+        $scope = $this->rentalScope($request);
+
+        if (! $scope->isEmpty() && $scope->workspace()) {
+            return $scope->workspace();
+        }
+
+        if ($this->canBypassRentalScope($request) && $request->user()?->propertyManager) {
+            return $request->user()->propertyManager;
+        }
+
+        abort(403, 'Select an active rental portfolio first.');
     }
 }

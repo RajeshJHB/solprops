@@ -10,16 +10,13 @@
     <div class="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
             <h1 class="text-2xl font-bold text-slate-900">{{ $property->building_name }}</h1>
-            <p class="mt-1 text-sm text-slate-600">{{ $property->building_nick_name }} · Multiple units</p>
+            <p class="mt-1 text-sm text-slate-600">{{ $property->building_nick_name }}</p>
             <p class="mt-1 text-xs text-slate-500">
-                All units for this building. Set unit name and address on the
-                <a href="{{ route('properties.edit', $property) }}" class="font-medium text-brand-hover hover:underline">property page</a>,
-                then manage leases here.
+                Properties in this building. Physical details are edited from the Properties list.
             </p>
         </div>
         <div class="flex gap-2">
-            <a href="{{ route('properties.units.create', $property) }}" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Add unit</a>
-            <a href="{{ route('properties.edit', $property) }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Unit details</a>
+            <a href="{{ route('property-details.create') }}" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Add property</a>
             <a href="{{ route('property-details.index') }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Back</a>
         </div>
     </div>
@@ -37,7 +34,7 @@
                 <tr>
                     <th class="px-3 py-2 text-left font-semibold">Unit name</th>
                     <th class="px-3 py-2 text-left font-semibold">Address</th>
-                    <th class="px-3 py-2 text-left font-semibold">Rental ID</th>
+                    <th class="px-3 py-2 text-left font-semibold">Lease ID</th>
                     <th class="px-3 py-2 text-left font-semibold">Landlord</th>
                     <th class="px-3 py-2 text-left font-semibold">Tenant</th>
                     <th class="px-3 py-2 text-left font-semibold">Status</th>
@@ -67,7 +64,6 @@
                             </span>
                         </td>
                         <td class="px-3 py-3 text-right space-x-3">
-                            <a href="{{ route('units.show', $unit) }}" class="font-medium text-brand-hover hover:underline">View</a>
                             <a href="{{ route('units.edit', $unit) }}" class="font-medium text-slate-700 hover:underline">Lease</a>
                         </td>
                     </tr>

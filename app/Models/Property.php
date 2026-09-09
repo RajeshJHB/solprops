@@ -19,6 +19,7 @@ class Property extends Model
      */
     protected $fillable = [
         'property_manager_id',
+        'rental_portfolio_id',
         'building_name',
         'building_nick_name',
         'building_address',
@@ -39,6 +40,11 @@ class Property extends Model
     public function propertyManager(): BelongsTo
     {
         return $this->belongsTo(PropertyManager::class);
+    }
+
+    public function rentalPortfolio(): BelongsTo
+    {
+        return $this->belongsTo(RentalPortfolio::class);
     }
 
     public function units(): HasMany

@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesLeaseDefaultLines;
+use App\Http\Requests\Concerns\ValidatesLeaseNoteLines;
 use App\Http\Requests\Concerns\ValidatesUnitLease;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -10,6 +12,8 @@ use Illuminate\Validation\Validator;
 
 class UnitStoreRequest extends FormRequest
 {
+    use ValidatesLeaseDefaultLines;
+    use ValidatesLeaseNoteLines;
     use ValidatesUnitLease;
 
     public function authorize(): bool
@@ -26,7 +30,7 @@ class UnitStoreRequest extends FormRequest
 
         return [
             'property_id' => [
-                'required',
+                'nullable',
                 'integer',
                 Rule::exists('properties', 'id')->where('property_manager_id', $portfolioId),
             ],
@@ -41,12 +45,30 @@ class UnitStoreRequest extends FormRequest
                 'integer',
                 Rule::exists('tenants', 'id')->where('property_manager_id', $portfolioId),
             ],
+            'utility_profile_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('utility_profiles', 'id')->where('property_manager_id', $portfolioId),
+            ],
             ...$this->leaseRules(),
+            ...$this->defaultLineRules(),
+            ...$this->noteLineRules(),
         ];
     }
 
     public function withValidator(Validator $validator): void
     {
         $this->withLeaseValidator($validator);
+    }
+
+    /**
+     * @return list<callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            ...$this->defaultLineAfter(),
+            ...$this->noteLineAfter(),
+        ];
     }
 }

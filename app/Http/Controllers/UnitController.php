@@ -2,13 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\JournalKind;
 use App\Enums\LeaseEndReason;
-use App\Enums\UnitConfiguration;
 use App\Http\Controllers\Concerns\ResolvesPortfolio;
 use App\Http\Middleware\EnsurePropertyManager;
 use App\Http\Requests\UnitDeactivateRequest;
+use App\Http\Requests\UnitLeaseUtilityProfileUpdateRequest;
 use App\Http\Requests\UnitStoreRequest;
 use App\Http\Requests\UnitUpdateRequest;
+use App\Models\JournalType;
 use App\Models\Landlord;
 use App\Models\Property;
 use App\Models\PropertyManager;
@@ -16,13 +18,17 @@ use App\Models\RentalPortfolio;
 use App\Models\Tenant;
 use App\Models\Unit;
 use App\Models\UnitLease;
+use App\Models\UtilityProfile;
 use App\Support\ActiveRentalScope;
+use App\Support\DefaultJournalTypes;
+use App\Support\LeaseScreenReturn;
 use App\Support\PropertyInventoryRemover;
 use App\Support\UnitLeaseDocumentUploader;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Routing\Controllers\HasMiddleware;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class UnitController extends Controller implements HasMiddleware
@@ -54,20 +60,17 @@ class UnitController extends Controller implements HasMiddleware
         }
 
         $property = Property::query()->findOrFail($propertyId);
-        $this->ensureRentalAccess($request, 'property', $property->id);
         $workspace = $this->workspaceForProperty($request, $property);
-
-        if ($property->unit_configuration === UnitConfiguration::Single && $property->units()->exists()) {
-            return redirect()
-                ->route('units.edit', $property->units()->first())
-                ->with('error', 'This single-unit property already has its unit. Edit it instead.');
-        }
 
         return view('units.create', [
             'property' => $property,
             'properties' => collect([$property]),
             'landlords' => $workspace->landlords()->with('bankAccounts.bank')->orderBy('surname')->get(),
             'tenants' => $workspace->tenants()->orderBy('surname')->get(),
+            'utilityProfiles' => $workspace->utilityProfiles()->orderBy('name')->get(),
+            'defaultLines' => collect(),
+            'noteLines' => collect(),
+            ...$this->debitAndCreditTypes($workspace),
             'selectedPropertyId' => $property->id,
             'lockProperty' => true,
         ]);
@@ -89,16 +92,9 @@ class UnitController extends Controller implements HasMiddleware
         ]);
 
         $property = Property::query()->findOrFail($data['property_id']);
-        $this->ensureRentalAccess($request, 'property', $property->id);
         $portfolio = $this->workspaceForProperty($request, $property);
         $landlord = Landlord::query()->findOrFail($data['landlord_id']);
         $this->ensurePortfolioOwns($portfolio, $landlord->property_manager_id);
-
-        if ($property->unit_configuration === UnitConfiguration::Single && $property->units()->exists()) {
-            return redirect()
-                ->route('property-details.show', $property)
-                ->with('error', 'Single-unit properties can only have one unit.');
-        }
 
         $tenant = null;
         if (! empty($data['tenant_id'])) {
@@ -133,12 +129,15 @@ class UnitController extends Controller implements HasMiddleware
             return redirect()
                 ->back()
                 ->withInput()
-                ->with('error', 'Licence limit reached for active rental IDs. Ask a Role Manager to upgrade your licence.');
+                ->with('error', 'Licence limit reached for active lease IDs. Ask a Role Manager to upgrade your licence.');
         }
 
         $unit = Unit::query()->create($data);
         $uploader->storeMany($unit, $this->uploadedLeaseDocuments($request));
         UnitLease::syncFromUnit($unit);
+        $this->assignUtilityProfile($unit, $request->validated('utility_profile_id'));
+        $this->persistDefaultLines($unit, $request->validated('default_lines') ?? []);
+        $this->persistNoteLines($unit, $request->validated('note_lines') ?? []);
 
         $scope = $this->rentalScope($request);
         if (! $scope->isEmpty()) {
@@ -146,34 +145,25 @@ class UnitController extends Controller implements HasMiddleware
         }
 
         return redirect()
-            ->route($this->afterSaveRoute($property), $this->afterSaveParameters($property, $unit))
+            ->route('units.edit', $unit)
             ->with('success', 'Unit saved.');
-    }
-
-    public function show(Request $request, Unit $unit): View
-    {
-        $this->ensureRentalAccess($request, 'unit', $unit->id);
-
-        $unit->load(['property', 'landlord', 'landlordBankAccount.bank', 'tenant', 'leaseDocuments']);
-
-        return view('units.show', compact('unit'));
     }
 
     public function edit(Request $request, Unit $unit): View
     {
         $this->ensureRentalAccess($request, 'unit', $unit->id);
         $unit->load(['property', 'leaseDocuments']);
-        $portfolio = $this->workspaceForProperty($request, $unit->property);
+        $portfolio = $this->workspaceForUnit($request, $unit);
+        $lease = $unit->currentLease();
+        $lease?->load(['defaultLines', 'noteLines']);
 
         $leaseMode = (string) ($request->query('lease_mode') ?: $request->session()->pull('lease_mode', 'view'));
 
-        if ($unit->isLeaseLocked()) {
-            $leaseMode = 'view';
-        } elseif ($unit->isBlankLease() && ! in_array($leaseMode, ['renew', 'new', 'edit'], true)) {
-            $leaseMode = 'new';
-        } elseif (! in_array($leaseMode, ['renew', 'new', 'edit'], true)) {
+        if (! in_array($leaseMode, ['renew', 'new', 'edit'], true)) {
             $leaseMode = 'view';
         }
+
+        $from = LeaseScreenReturn::fromRequest($request);
 
         return view('units.edit', [
             'unit' => $unit,
@@ -181,15 +171,21 @@ class UnitController extends Controller implements HasMiddleware
             'properties' => collect([$unit->property]),
             'landlords' => $portfolio->landlords()->with('bankAccounts.bank')->orderBy('surname')->get(),
             'tenants' => $portfolio->tenants()->orderBy('surname')->get(),
+            'utilityProfiles' => $portfolio->utilityProfiles()->orderBy('name')->get(),
+            'defaultLines' => $lease?->defaultLines ?? collect(),
+            'noteLines' => $lease?->noteLines ?? collect(),
+            ...$this->debitAndCreditTypes($portfolio),
             'lockProperty' => true,
             'leaseMode' => $leaseMode,
+            'from' => $from,
+            'backUrl' => LeaseScreenReturn::backUrl($from),
         ]);
     }
 
     public function update(UnitUpdateRequest $request, Unit $unit, UnitLeaseDocumentUploader $uploader): RedirectResponse
     {
         $this->ensureRentalAccess($request, 'unit', $unit->id);
-        $portfolio = $this->workspaceForProperty($request, $unit->property);
+        $portfolio = $this->workspaceForUnit($request, $unit);
 
         $data = $request->safe()->only([
             'landlord_id',
@@ -205,8 +201,6 @@ class UnitController extends Controller implements HasMiddleware
 
         // Keep the unit on its original property from Property Details flow.
         $data['property_id'] = $unit->property_id;
-
-        $property = Property::query()->findOrFail($data['property_id']);
         $landlord = Landlord::query()->findOrFail($data['landlord_id']);
         $this->ensurePortfolioOwns($portfolio, $landlord->property_manager_id);
 
@@ -240,28 +234,56 @@ class UnitController extends Controller implements HasMiddleware
             leaseDeactivated: $data['lease_deactivated'],
             monthToMonthStartDate: $data['month_to_month_start_date'] ?? null,
         );
+
+        $rentalIdAction = $request->string('rental_id_action')->toString();
+        $existingRentalId = $unit->unit_custom_id;
+
+        if ($rentalIdAction === 'new') {
+            $existingRentalId = null;
+        } elseif ($rentalIdAction === 'keep') {
+            $existingRentalId = $unit->unit_custom_id;
+        } elseif ($renewing) {
+            $existingRentalId = null;
+        }
+
         $data['unit_custom_id'] = Unit::resolveRentalId(
-            $property->property_manager_id,
+            $unit->property_manager_id,
             $data['rental_active'],
             $data['lease_deactivated'],
-            $renewing ? null : $unit->unit_custom_id,
+            $existingRentalId,
         );
 
         $previousRentalId = $unit->unit_custom_id;
-        if (filled($previousRentalId) && $previousRentalId !== $data['unit_custom_id']) {
-            UnitLease::syncFromUnit($unit);
+        if (filled($previousRentalId) && filled($data['unit_custom_id']) && $previousRentalId !== $data['unit_custom_id']) {
+            $alreadySnapshotted = UnitLease::query()
+                ->where('property_manager_id', $unit->property_manager_id)
+                ->where('rental_id', $previousRentalId)
+                ->exists();
+
+            if (! $alreadySnapshotted) {
+                UnitLease::syncFromUnit($unit);
+            }
         }
 
         if ($this->wouldConsumeActiveRentalSlot($portfolio, $unit, $data['unit_custom_id'], $data['rental_active'])) {
             return redirect()
                 ->back()
                 ->withInput()
-                ->with('error', 'Licence limit reached for active rental IDs. Ask a Role Manager to upgrade your licence.');
+                ->with('error', 'Licence limit reached for active lease IDs. Ask a Role Manager to upgrade your licence.');
         }
 
         $unit->update($data);
         $uploader->storeMany($unit, $this->uploadedLeaseDocuments($request));
         UnitLease::syncFromUnit($unit->fresh());
+        $this->assignUtilityProfile($unit->fresh(), $request->validated('utility_profile_id'));
+
+        if ($request->exists('default_lines')) {
+            $this->persistDefaultLines($unit->fresh(), $request->validated('default_lines') ?? []);
+        }
+
+        if ($request->exists('note_lines')) {
+            $this->persistNoteLines($unit->fresh(), $request->validated('note_lines') ?? []);
+        }
 
         $scope = $this->rentalScope($request);
         if (! $scope->isEmpty()) {
@@ -279,7 +301,7 @@ class UnitController extends Controller implements HasMiddleware
         $unit->load('property');
 
         return redirect()
-            ->route($this->afterSaveRoute($unit->property), $this->afterSaveParameters($unit->property, $unit))
+            ->route('units.edit', $this->leaseScreenRoute($request, $unit))
             ->with('success', $renewing ? 'Lease renewed.' : 'Unit updated.');
     }
 
@@ -287,18 +309,11 @@ class UnitController extends Controller implements HasMiddleware
     {
         $this->ensureRentalAccess($request, 'unit', $unit->id);
 
-        $property = $unit->property;
-        $propertyDeleted = $remover->removeUnit($unit);
-
-        if ($propertyDeleted) {
-            return redirect()
-                ->route('properties.index')
-                ->with('success', 'Unit and property deleted. Rental IDs were kept as Deleted Prop.');
-        }
+        $remover->removeUnit($unit);
 
         return redirect()
-            ->route('property-details.show', $property)
-            ->with('success', 'Unit deleted. Rental IDs were kept as Deleted Prop.');
+            ->route('property-details.index')
+            ->with('success', 'Property deleted. Lease IDs were kept as Deleted Prop.');
     }
 
     public function startNewLease(Request $request, Unit $unit): RedirectResponse
@@ -307,7 +322,7 @@ class UnitController extends Controller implements HasMiddleware
 
         if (! $unit->canStartOrRenewLease()) {
             return redirect()
-                ->route('units.edit', $unit)
+                ->route('units.edit', $this->leaseScreenRoute($request, $unit))
                 ->with('error', 'Deactivate the current lease before starting a new lease.');
         }
 
@@ -315,7 +330,7 @@ class UnitController extends Controller implements HasMiddleware
         $unit->startNewLease();
 
         return redirect()
-            ->route('units.edit', ['unit' => $unit, 'lease_mode' => 'new'])
+            ->route('units.edit', $this->leaseScreenRoute($request, $unit, ['lease_mode' => 'new']))
             ->with('lease_mode', 'new')
             ->with('success', 'Ready for a new lease. Choose the tenant and dates, then save.');
     }
@@ -330,8 +345,38 @@ class UnitController extends Controller implements HasMiddleware
         $unit->load('property');
 
         return redirect()
-            ->route($this->afterSaveRoute($unit->property), $this->afterSaveParameters($unit->property, $unit))
+            ->route('units.edit', $this->leaseScreenRoute($request, $unit))
             ->with('success', 'Lease deactivated.');
+    }
+
+    public function updateUtilityProfile(UnitLeaseUtilityProfileUpdateRequest $request, Unit $unit): RedirectResponse
+    {
+        $this->ensureRentalAccess($request, 'unit', $unit->id);
+        $workspace = $this->workspaceForUnit($request, $unit);
+
+        abort_unless(filled($unit->unit_custom_id), 422, 'Save the lease before assigning a utility profile.');
+
+        $profileId = $request->validated('utility_profile_id');
+
+        if (filled($profileId)) {
+            $profile = UtilityProfile::query()->findOrFail((int) $profileId);
+            $this->ensurePortfolioOwns($workspace, $profile->property_manager_id);
+        }
+
+        UnitLease::syncFromUnit($unit);
+        $this->assignUtilityProfile($unit, $profileId);
+
+        if ($request->exists('default_lines')) {
+            $this->persistDefaultLines($unit, $request->validated('default_lines') ?? []);
+        }
+
+        if ($request->exists('note_lines')) {
+            $this->persistNoteLines($unit, $request->validated('note_lines') ?? []);
+        }
+
+        return redirect()
+            ->route('units.edit', $this->leaseScreenRoute($request, $unit))
+            ->with('success', $request->boolean('save_defaults') ? 'Defaults saved.' : 'Utility profile saved.');
     }
 
     /**
@@ -363,6 +408,18 @@ class UnitController extends Controller implements HasMiddleware
         ));
     }
 
+    /**
+     * @param  array<string, mixed>  $parameters
+     * @return array<string, mixed>
+     */
+    private function leaseScreenRoute(Request $request, Unit $unit, array $parameters = []): array
+    {
+        return LeaseScreenReturn::withQuery(
+            LeaseScreenReturn::fromRequest($request),
+            ['unit' => $unit, ...$parameters],
+        );
+    }
+
     private function attachSyncedLease(ActiveRentalScope $scope, Unit $unit): void
     {
         $lease = UnitLease::query()
@@ -373,6 +430,66 @@ class UnitController extends Controller implements HasMiddleware
         if ($lease) {
             $scope->attachUnitLease($lease);
         }
+    }
+
+    private function assignUtilityProfile(Unit $unit, mixed $profileId): void
+    {
+        if (! filled($unit->unit_custom_id)) {
+            return;
+        }
+
+        UnitLease::query()
+            ->where('property_manager_id', $unit->property_manager_id)
+            ->where('rental_id', $unit->unit_custom_id)
+            ->update(['utility_profile_id' => filled($profileId) ? (int) $profileId : null]);
+    }
+
+    private function persistDefaultLines(Unit $unit, mixed $lines): void
+    {
+        if (! filled($unit->unit_custom_id)) {
+            return;
+        }
+
+        $lease = UnitLease::query()
+            ->where('property_manager_id', $unit->property_manager_id)
+            ->where('rental_id', $unit->unit_custom_id)
+            ->first();
+
+        $lease?->syncDefaultLines(is_array($lines) ? $lines : []);
+    }
+
+    private function persistNoteLines(Unit $unit, mixed $lines): void
+    {
+        if (! filled($unit->unit_custom_id)) {
+            return;
+        }
+
+        $lease = UnitLease::query()
+            ->where('property_manager_id', $unit->property_manager_id)
+            ->where('rental_id', $unit->unit_custom_id)
+            ->first();
+
+        $lease?->syncNoteLines(is_array($lines) ? $lines : []);
+    }
+
+    /**
+     * @return array{debitTypes: Collection<int, JournalType>, creditTypes: Collection<int, JournalType>}
+     */
+    private function debitAndCreditTypes(PropertyManager $workspace): array
+    {
+        DefaultJournalTypes::ensureFor($workspace);
+
+        $types = $workspace->journalTypes()
+            ->whereNull('utility_profile_id')
+            ->whereIn('kind', [JournalKind::Debit, JournalKind::Credit])
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get();
+
+        return [
+            'debitTypes' => $types->where('kind', JournalKind::Debit)->values(),
+            'creditTypes' => $types->where('kind', JournalKind::Credit)->values(),
+        ];
     }
 
     private function wouldConsumeActiveRentalSlot(
@@ -395,22 +512,5 @@ class UnitController extends Controller implements HasMiddleware
         }
 
         return ! $portfolio->canAddActiveRental();
-    }
-
-    private function afterSaveRoute(Property $property): string
-    {
-        return $property->unit_configuration === UnitConfiguration::Single
-            ? 'units.show'
-            : 'property-details.show';
-    }
-
-    /**
-     * @return array<string, mixed>|Property|Unit
-     */
-    private function afterSaveParameters(Property $property, Unit $unit): array|Property|Unit
-    {
-        return $property->unit_configuration === UnitConfiguration::Single
-            ? $unit
-            : $property;
     }
 }

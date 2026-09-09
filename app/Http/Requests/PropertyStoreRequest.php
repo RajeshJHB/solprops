@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\UnitConfiguration;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -29,9 +28,17 @@ class PropertyStoreRequest extends FormRequest
                 'max:100',
                 Rule::unique('properties', 'building_nick_name')->where('property_manager_id', $portfolioId),
             ],
-            'building_address' => ['nullable', 'string'],
-            'unit_configuration' => ['required', Rule::enum(UnitConfiguration::class)],
+            'building_address' => ['required', 'string'],
             'note' => ['nullable', 'string'],
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'building_address' => $this->filled('building_address')
+                ? trim((string) $this->input('building_address'))
+                : null,
+        ]);
     }
 }

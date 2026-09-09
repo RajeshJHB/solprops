@@ -46,4 +46,30 @@ enum JournalKind: string
     {
         return [self::Debit, self::Credit, self::Utility];
     }
+
+    /**
+     * @param  array<string, mixed>  $line
+     */
+    public static function fromInvoiceLine(array $line): ?self
+    {
+        $kind = self::tryFrom((string) ($line['kind'] ?? ''));
+
+        if ($kind !== null) {
+            return $kind;
+        }
+
+        if (
+            filled($line['journal_type_id'] ?? null)
+            && (
+                array_key_exists('charged_amount', $line)
+                || array_key_exists('calculated_amount', $line)
+                || array_key_exists('utility_billing', $line)
+                || array_key_exists('previous_reading', $line)
+            )
+        ) {
+            return self::Utility;
+        }
+
+        return null;
+    }
 }

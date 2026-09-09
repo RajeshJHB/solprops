@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CreateRentableProperty;
 use App\Enums\UnitConfiguration;
 use App\Http\Controllers\Concerns\ResolvesPortfolio;
 use App\Http\Middleware\EnsurePropertyManager;
@@ -14,12 +15,10 @@ use App\Models\Property;
 use App\Models\PropertyManager;
 use App\Models\Unit;
 use App\Support\PropertyInventoryRemover;
-use App\Support\PropertyPlaceholderRental;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class PropertyController extends Controller implements HasMiddleware
@@ -40,12 +39,12 @@ class PropertyController extends Controller implements HasMiddleware
         $scope = $this->rentalScope($request);
 
         return view('properties.index', [
-            'properties' => $this->visibleProperties($request)
+            'properties' => $this->workspaceBuildings($request)
                 ->withCount('units')
                 ->orderBy('building_name')
                 ->get(),
             'portfolio' => $scope->workspace() ?? $request->user()->propertyManager,
-            'isRoleManager' => $this->canBypassRentalScope($request),
+            'viewingAllWorkspaces' => $this->listsAllWorkspaces($request),
         ]);
     }
 
@@ -56,121 +55,75 @@ class PropertyController extends Controller implements HasMiddleware
         return view('properties.create', [
             'portfolio' => $workspace,
             'canAdd' => true,
-            'configurations' => UnitConfiguration::cases(),
         ]);
     }
 
-    public function store(PropertyStoreRequest $request, PropertyPlaceholderRental $placeholderRental): RedirectResponse
+    public function store(PropertyStoreRequest $request): RedirectResponse
     {
-        $scope = $this->rentalScope($request);
         $workspace = $this->workspaceForPropertyCreate($request);
 
-        $property = DB::transaction(function () use ($request, $placeholderRental, $scope, $workspace) {
-            $property = $workspace->properties()->create($request->validated());
-            $placeholderRental->createFor($property, $scope->isEmpty() ? null : $scope);
+        $scope = $this->rentalScope($request);
 
-            return $property;
-        });
+        $property = $workspace->properties()->create([
+            ...$request->validated(),
+            'unit_configuration' => UnitConfiguration::Multiple,
+            'rental_portfolio_id' => $scope->portfolio?->id,
+        ]);
 
         return redirect()
             ->route('properties.show', $property)
-            ->with('success', 'Property created with an inactive rental ID.');
+            ->with('success', 'Building created.');
     }
 
     public function show(Request $request, Property $property): View
     {
-        $this->ensureRentalAccess($request, 'property', $property->id);
-
-        $scope = $this->rentalScope($request);
-        $unitIds = $scope->unitIds();
-        $unrestricted = $this->canBypassRentalScope($request)
-            || $property->unit_configuration === UnitConfiguration::Multiple;
-
-        $property->load([
-            'units' => fn ($query) => $unrestricted
-                ? $query->orderBy('unit_name')->orderBy('id')->with(['landlord', 'tenant'])
-                : $query
-                    ->whereIn('id', $unitIds->isEmpty() ? [0] : $unitIds->all())
-                    ->with(['landlord', 'tenant']),
-        ]);
+        $this->ensureBuildingAccess($request, $property);
 
         return view('properties.show', compact('property'));
     }
 
     public function edit(Request $request, Property $property): View
     {
-        $this->ensureRentalAccess($request, 'property', $property->id);
-
-        $scope = $this->rentalScope($request);
-        $unitIds = $scope->unitIds();
-        $unrestricted = $this->canBypassRentalScope($request);
-
-        $property->load([
-            'units' => fn ($query) => $unrestricted
-                ? $query->orderBy('unit_name')->orderBy('id')
-                : $query
-                    ->whereIn('id', $unitIds->isEmpty() ? [0] : $unitIds->all())
-                    ->orderBy('unit_name')
-                    ->orderBy('id'),
-        ]);
+        $this->ensureBuildingAccess($request, $property);
 
         return view('properties.edit', [
             'property' => $property,
-            'configurations' => UnitConfiguration::cases(),
         ]);
     }
 
     public function update(PropertyUpdateRequest $request, Property $property): RedirectResponse
     {
-        $this->ensureRentalAccess($request, 'property', $property->id);
+        $this->ensureBuildingAccess($request, $property);
 
         $property->update($request->propertyAttributes());
+        $property->units()->update(['main_address' => $property->building_address]);
 
-        if ($property->unit_configuration === UnitConfiguration::Single) {
-            $scope = $this->rentalScope($request);
-            $unitIds = $scope->unitIds();
-            $unrestricted = $this->canBypassRentalScope($request);
-
-            foreach ($request->unitPhysicalAttributes() as $unitId => $attributes) {
-                if (! $unrestricted && ! $unitIds->contains((int) $unitId)) {
-                    continue;
-                }
-
-                $property->units()->whereKey($unitId)->update($attributes);
-            }
-        }
-
-        return redirect()->route('properties.show', $property)->with('success', 'Property updated.');
+        return redirect()->route('properties.show', $property)->with('success', 'Building updated.');
     }
 
-    public function createUnit(Request $request, Property $property): View|RedirectResponse
+    public function createUnit(Request $request, Property $property): View
     {
-        $this->ensureRentalAccess($request, 'property', $property->id);
+        $this->ensureBuildingAccess($request, $property);
         $workspace = $this->workspaceForProperty($request, $property);
-
-        if ($property->unit_configuration === UnitConfiguration::Single && $property->units()->exists()) {
-            return redirect()
-                ->route('properties.show', $property)
-                ->with('error', 'Single-unit properties can only have one unit.');
-        }
 
         return view('properties.units.create', [
             'property' => $property,
+            'buildings' => collect([$property]),
+            'lockBuilding' => true,
             'landlords' => $workspace->landlords()->orderBy('surname')->get(),
             'needsLandlord' => ! $property->units()->exists(),
+            'formAction' => route('properties.units.store', $property),
+            'checkAddressUrl' => route('properties.units.check-address', $property),
         ]);
     }
 
-    public function storeUnit(PropertyUnitStoreRequest $request, Property $property): RedirectResponse
-    {
-        $this->ensureRentalAccess($request, 'property', $property->id);
+    public function storeUnit(
+        PropertyUnitStoreRequest $request,
+        Property $property,
+        CreateRentableProperty $createRentableProperty,
+    ): RedirectResponse {
+        $this->ensureBuildingAccess($request, $property);
         $workspace = $this->workspaceForProperty($request, $property);
-
-        if ($property->unit_configuration === UnitConfiguration::Single && $property->units()->exists()) {
-            return redirect()
-                ->route('properties.show', $property)
-                ->with('error', 'Single-unit properties can only have one unit.');
-        }
 
         $landlordId = $request->validated('landlord_id');
         if (! $landlordId) {
@@ -182,37 +135,46 @@ class PropertyController extends Controller implements HasMiddleware
         $landlord = Landlord::query()->findOrFail($landlordId);
         $this->ensurePortfolioOwns($workspace, $landlord->property_manager_id);
 
-        $property->units()->create([
-            ...$request->unitAttributes(),
-            'property_manager_id' => $property->property_manager_id,
-            'landlord_id' => $landlord->id,
-            'rental_active' => false,
-            'month_to_month' => false,
-            'lease_deactivated' => false,
-            'unit_custom_id' => null,
-        ]);
+        $scope = $this->rentalScope($request);
+        $createRentableProperty(
+            $workspace,
+            $property,
+            $landlord,
+            $request->unitAttributes(),
+            $scope->isEmpty() ? null : $scope,
+        );
 
         return redirect()
-            ->route('properties.show', $property)
-            ->with('success', 'Unit added.');
+            ->route('property-details.index')
+            ->with('success', 'Property added with an inactive lease ID.');
     }
 
     public function checkUnitAddress(Request $request, Property $property): JsonResponse
     {
-        $this->ensureRentalAccess($request, 'property', $property->id);
+        $this->ensureBuildingAccess($request, $property);
 
         $address = trim((string) $request->query('unit_address', ''));
 
         if ($address === '') {
             return response()->json([
                 'available' => false,
-                'message' => 'Unit address is required.',
+                'message' => 'Sub address is required.',
             ]);
         }
 
-        $taken = $property->units()
-            ->where('unit_address', $address)
-            ->exists();
+        $ignoreUnitId = $request->integer('ignore_unit_id') ?: null;
+
+        if ($ignoreUnitId && ! $property->units()->whereKey($ignoreUnitId)->exists()) {
+            $ignoreUnitId = null;
+        }
+
+        $taken = Unit::subAddressIsTaken(
+            $property->property_manager_id,
+            $address,
+            $property->id,
+            null,
+            $ignoreUnitId,
+        );
 
         return response()->json([
             'available' => ! $taken,
@@ -222,9 +184,18 @@ class PropertyController extends Controller implements HasMiddleware
         ]);
     }
 
+    public function showUnit(Request $request, Property $property, Unit $unit): View
+    {
+        $this->ensureBuildingAccess($request, $property);
+        abort_unless((int) $unit->property_id === (int) $property->id, 404);
+        $this->ensureRentalAccess($request, 'unit', $unit->id);
+
+        return view('properties.units.show', compact('property', 'unit'));
+    }
+
     public function editUnit(Request $request, Property $property, Unit $unit): View
     {
-        $this->ensureRentalAccess($request, 'property', $property->id);
+        $this->ensureBuildingAccess($request, $property);
         abort_unless((int) $unit->property_id === (int) $property->id, 404);
         $this->ensureRentalAccess($request, 'unit', $unit->id);
 
@@ -233,24 +204,32 @@ class PropertyController extends Controller implements HasMiddleware
 
     public function updateUnit(PropertyUnitUpdateRequest $request, Property $property, Unit $unit): RedirectResponse
     {
-        $this->ensureRentalAccess($request, 'property', $property->id);
+        $this->ensureBuildingAccess($request, $property);
         abort_unless((int) $unit->property_id === (int) $property->id, 404);
         $this->ensureRentalAccess($request, 'unit', $unit->id);
 
         $unit->update($request->unitAttributes());
 
         return redirect()
-            ->route('properties.show', $property)
-            ->with('success', 'Unit updated.');
+            ->route('properties.units.show', [$property, $unit])
+            ->with('success', 'Property updated.');
     }
 
     public function destroy(Request $request, Property $property, PropertyInventoryRemover $remover): RedirectResponse
     {
-        $this->ensureRentalAccess($request, 'property', $property->id);
+        $this->ensureBuildingAccess($request, $property);
 
         $remover->removeProperty($property);
 
-        return redirect()->route('properties.index')->with('success', 'Property deleted. Rental IDs were kept as Deleted Prop.');
+        return redirect()->route('properties.index')->with('success', 'Building deleted. Lease IDs were kept as Deleted Prop.');
+    }
+
+    /**
+     * Buildings are workspace containers and can exist before any lease ID is allocated.
+     */
+    private function ensureBuildingAccess(Request $request, Property $property): void
+    {
+        $this->workspaceForProperty($request, $property);
     }
 
     /**

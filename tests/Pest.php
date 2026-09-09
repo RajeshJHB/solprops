@@ -1,10 +1,18 @@
 <?php
 
+use App\Enums\AppRole;
+use App\Enums\UnitConfiguration;
 use App\Models\Landlord;
+use App\Models\Property;
+use App\Models\PropertyManager;
 use App\Models\RentalPortfolio;
+use App\Models\Role;
+use App\Models\Tenant;
 use App\Models\Unit;
 use App\Models\UnitLease;
 use App\Models\User;
+use App\Models\UtilityProfile;
+use App\Support\DefaultJournalTypes;
 use Illuminate\Support\Collection;
 use Tests\TestCase;
 
@@ -38,6 +46,90 @@ expect()->extend('toBeOne', function () {
 | Functions
 |--------------------------------------------------------------------------
 */
+
+function invoiceManager(): User
+{
+    $user = User::factory()->create();
+    $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
+    PropertyManager::factory()->for($user)->create();
+
+    return $user->fresh(['propertyManager', 'roles']);
+}
+
+/**
+ * Create a leased unit for invoice tests.
+ */
+function invoiceLeaseFor(User $user, string $rentalId, string $building, ?Tenant $tenant = null): UnitLease
+{
+    $workspace = $user->propertyManager;
+    $property = Property::factory()->for($workspace)->create([
+        'building_name' => $building,
+        'building_nick_name' => $building,
+        'building_address' => '90 Blairgowrie Drive',
+        'unit_configuration' => UnitConfiguration::Single,
+    ]);
+    $landlord = Landlord::factory()->for($workspace)->create();
+    $tenant ??= Tenant::factory()->for($workspace)->create([
+        'title' => null,
+        'name' => 'Ivy',
+        'middle_name' => null,
+        'surname' => 'Invoice',
+        'company_name' => null,
+        'company_registration_number' => null,
+        'tax_number' => null,
+    ]);
+    $unit = Unit::factory()->create([
+        'property_manager_id' => $workspace->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'tenant_id' => $tenant->id,
+        'unit_custom_id' => $rentalId,
+        'lease_start_date' => '2026-01-01',
+        'lease_end_date' => '2026-12-31',
+        'rental_active' => true,
+    ]);
+
+    $lease = UnitLease::query()->where('unit_id', $unit->id)->firstOrFail();
+    $profile = invoiceUtilityProfileFor($user);
+    $lease->forceFill(['utility_profile_id' => $profile->id])->save();
+
+    return $lease->fresh();
+}
+
+/**
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function leaseScreenSavePayload(Unit $unit, array $overrides = []): array
+{
+    return array_merge([
+        'property_id' => $unit->property_id,
+        'landlord_id' => $unit->landlord_id,
+        'tenant_id' => $unit->tenant_id,
+        'editing' => '1',
+        'rental_id_action' => 'keep',
+        'lease_start_date' => $unit->lease_start_date?->format('Y-m-d'),
+        'lease_end_date' => $unit->lease_end_date?->format('Y-m-d'),
+        'utility_profile_id' => $unit->currentLease()?->utility_profile_id,
+    ], $overrides);
+}
+
+function invoiceUtilityProfileFor(User $user, string $name = 'Capetown 2025'): UtilityProfile
+{
+    $workspace = $user->propertyManager
+        ?? throw new RuntimeException('User needs a property manager workspace before creating a utility profile.');
+
+    $profile = UtilityProfile::query()->firstOrCreate(
+        [
+            'property_manager_id' => $workspace->id,
+            'name' => $name,
+        ],
+    );
+
+    DefaultJournalTypes::ensureUtilitiesFor($profile);
+
+    return $profile->fresh();
+}
 
 /**
  * @param  iterable<int, UnitLease|Unit|int>  $leasesOrUnits
@@ -79,7 +171,7 @@ function activateRentalPortfolioFor(User $user, iterable $leasesOrUnits = [], ?s
 }
 
 /**
- * Units without a rental ID have no UnitLease row yet, so portfolio membership needs a
+ * Units without a lease ID have no UnitLease row yet, so portfolio membership needs a
  * leased sibling on the same property (sibling access allows editing blank units).
  */
 function activateUnitLeaseAccess(User $user, Unit $unit, ?Landlord $landlord = null): void

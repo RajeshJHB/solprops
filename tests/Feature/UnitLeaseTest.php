@@ -91,7 +91,7 @@ test('month to month lease marks the unit active and stores lease documents', fu
         ->and($unit->lease_end_date)->toBeNull()
         ->and($unit->leaseDocuments)->toHaveCount(2)
         ->and($unit->unit_custom_id)->toBe('1')
-        ->and($unit->rentalIdLabel())->toBe('Rental ID 1');
+        ->and($unit->rentalIdLabel())->toBe('Lease ID 1');
 });
 
 test('fixed term lease is active only when today is within the dates', function () {
@@ -333,7 +333,7 @@ test('renewing a deactivated lease restores date based lease status', function (
         ->and($unit->rental_active)->toBeTrue()
         ->and($unit->currentLeaseStatus())->toBe('active')
         ->and($unit->unit_custom_id)->toBe('1')
-        ->and($unit->rentalIdLabel())->toBe('Rental ID 1');
+        ->and($unit->rentalIdLabel())->toBe('Lease ID 1');
 
     Carbon::setTestNow();
 });
@@ -355,4 +355,24 @@ test('month to month requires its own start date', function () {
         ])
         ->assertRedirect(route('units.edit', $unit))
         ->assertSessionHasErrors('month_to_month_start_date');
+});
+
+test('lease page renders when the unit has no landlord', function () {
+    [$user, $portfolio, $property, $landlord] = leaseManager();
+    $unit = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => null,
+        'tenant_id' => null,
+        'unit_name' => 'SU_NN',
+        'unit_address' => 'Unit 447',
+        'unit_custom_id' => null,
+    ]);
+    activateUnitLeaseAccess($user, $unit, $landlord);
+
+    $this->actingAs($user)
+        ->get(route('units.edit', $unit))
+        ->assertSuccessful()
+        ->assertSee('SU_NN')
+        ->assertSee('Vacant');
 });

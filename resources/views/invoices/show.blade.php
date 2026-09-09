@@ -13,6 +13,7 @@
     @endif
     <div class="flex gap-3">
         <button type="button" onclick="window.print()" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Print invoice</button>
+        <a href="{{ route('invoices.edit', $invoice) }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Edit</a>
         <a href="{{ route('invoices.create', ['unit_lease_id' => $invoice->unit_lease_id]) }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Create another</a>
     </div>
 </div>

@@ -36,13 +36,13 @@ enum LicenceTier: string
     public function label(): string
     {
         return match ($this) {
-            self::One => '1 active rental ID',
-            self::Five => '5 active rental IDs',
-            self::Ten => '10 active rental IDs',
-            self::Fifty => '50 active rental IDs',
-            self::Hundred => '100 active rental IDs',
-            self::FiveHundred => '500 active rental IDs',
-            self::Thousand => '1 000 active rental IDs',
+            self::One => '1 active lease ID',
+            self::Five => '5 active lease IDs',
+            self::Ten => '10 active lease IDs',
+            self::Fifty => '50 active lease IDs',
+            self::Hundred => '100 active lease IDs',
+            self::FiveHundred => '500 active lease IDs',
+            self::Thousand => '1 000 active lease IDs',
             self::Unlimited => 'Unlimited',
         };
     }

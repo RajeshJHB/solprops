@@ -84,16 +84,17 @@ function propertyManagerWithLeases(): array
     ];
 }
 
-test('rental portfolios page lists all rental ids for role managers', function () {
+test('rental portfolios page lists all lease ids for role managers', function () {
     $roleManager = roleManagerUser();
     [, , $leaseA, $leaseB] = propertyManagerWithLeases();
 
     $this->actingAs($roleManager)
         ->get(route('rental-portfolios.index'))
         ->assertSuccessful()
-        ->assertSee('All rental IDs')
+        ->assertSee('All Lease IDs')
         ->assertSee($leaseA->rentalIdLabel())
         ->assertSee($leaseB->rentalIdLabel())
+        ->assertDontSee('Rental ID')
         ->assertSee('Allocate to user')
         ->assertDontSee('Existing portfolios')
         ->assertSee('data-sort-key="rental_id"', false)
@@ -104,7 +105,7 @@ test('rental portfolios page lists all rental ids for role managers', function (
         ->assertSee('data-sort-key="status"', false);
 });
 
-test('role managers can create a rental portfolio from selected rental ids and assign a user', function () {
+test('role managers can create a rental portfolio from selected lease ids and assign a user', function () {
     $roleManager = roleManagerUser();
     [, , $leaseA, $leaseB] = propertyManagerWithLeases();
     $assignee = User::factory()->create();
@@ -309,7 +310,7 @@ test('property managers cannot allocate a portfolio to another user', function (
         ->assertForbidden();
 });
 
-test('renewing a lease keeps the old rental id in the portfolio and auto adds the new id', function () {
+test('renewing a lease keeps the old lease id in the portfolio and auto adds the new id', function () {
     $roleManager = roleManagerUser();
     [$pm, $workspace, $leaseA, , $landlord, $tenant, $property, $unitA] = propertyManagerWithLeases();
 
@@ -352,7 +353,7 @@ test('renewing a lease keeps the old rental id in the portfolio and auto adds th
         ->and($portfolio->fresh()->unitLeases()->pluck('rental_id')->sort()->values()->all())->toBe(['1', '3']);
 });
 
-test('active rental id creation is blocked when licence limit is reached', function () {
+test('active lease id creation is blocked when licence limit is reached', function () {
     $user = User::factory()->create();
     $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
     $workspace = PropertyManager::factory()->for($user)->create();

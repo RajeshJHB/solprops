@@ -24,7 +24,7 @@ class PropertyFactory extends Factory
             'building_name' => $name,
             'building_nick_name' => strtoupper(fake()->unique()->bothify('BLD-###')),
             'building_address' => fake()->address(),
-            'unit_configuration' => fake()->randomElement(UnitConfiguration::cases()),
+            'unit_configuration' => UnitConfiguration::Multiple,
             'note' => fake()->optional()->sentence(),
         ];
     }

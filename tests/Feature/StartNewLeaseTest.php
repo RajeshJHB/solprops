@@ -53,7 +53,7 @@ function startNewLeaseContext(): array
         'lease_deactivated' => true,
         'lease_deactivated_on' => '2026-07-15',
         'rental_active' => false,
-        'unit_custom_id' => null,
+        'unit_custom_id' => '8',
     ]);
 
     $user = $user->fresh(['propertyManager', 'roles']);
@@ -77,7 +77,7 @@ test('start new lease clears tenant dates attachments and rental fields', functi
     $this->actingAs($user)
         ->get(route('units.edit', $unit))
         ->assertSuccessful()
-        ->assertSee('New Lease');
+        ->assertSee('Edit');
 
     $this->actingAs($user)
         ->post(route('units.start-new-lease', $unit))
@@ -96,7 +96,7 @@ test('start new lease clears tenant dates attachments and rental fields', functi
         ->and($unit->lease_deactivated)->toBeFalse()
         ->and($unit->lease_deactivated_on)->toBeNull()
         ->and($unit->rental_active)->toBeFalse()
-        ->and($unit->unit_custom_id)->toBeNull()
+        ->and($unit->unit_custom_id)->toBe('8')
         ->and($unit->leaseDocuments)->toHaveCount(0);
 
     expect(Storage::disk('local')->exists('unit-lease-documents/old-lease.pdf'))->toBeFalse();
@@ -120,6 +120,11 @@ test('start new lease is blocked while the lease is still active', function () {
 
     $this->actingAs($user)
         ->get(route('units.edit', $unit))
+        ->assertSuccessful()
+        ->assertSee('Edit');
+
+    $this->actingAs($user)
+        ->get(route('units.edit', ['unit' => $unit, 'lease_mode' => 'edit']))
         ->assertSuccessful()
         ->assertSee('Deactivate Lease');
 

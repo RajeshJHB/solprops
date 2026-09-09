@@ -77,7 +77,7 @@ class RentalPortfolioUpdateRequest extends FormRequest
                 if ($selected->diff($allowed)->isNotEmpty()) {
                     $validator->errors()->add(
                         'unit_lease_ids',
-                        'You can only assign rental IDs that already belong to your portfolios.'
+                        'You can only assign lease IDs that already belong to your portfolios.'
                     );
                 }
             },

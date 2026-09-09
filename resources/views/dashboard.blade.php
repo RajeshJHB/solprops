@@ -20,8 +20,8 @@
         <div class="rounded-lg border border-cyan-100 bg-brand-soft p-4">
             <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-500">Active portfolio</h3>
             <p class="mt-1 text-sm text-slate-600">
-                Select a portfolio to unlock its buildings and rental IDs.
-                A Role Manager allocates portfolios and rental IDs to your account.
+                Select a portfolio to unlock its buildings and lease IDs.
+                A Role Manager allocates portfolios and lease IDs to your account.
             </p>
 
             @if($portfolios->isNotEmpty())
@@ -60,7 +60,7 @@
             <div class="rounded-lg border border-slate-200 bg-white p-4">
                 <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-500">Available in {{ $activePortfolio->name }}</h3>
                 <p class="mt-1 text-sm text-slate-600">
-                    These buildings and rental IDs are included in your selected portfolio.
+                    These buildings and lease IDs are included in your selected portfolio.
                 </p>
 
                 <div class="mt-4 grid gap-3 sm:grid-cols-2">
@@ -76,15 +76,15 @@
                         href="{{ route('property-details.rental-ids') }}"
                         class="rounded-lg border border-slate-200 px-4 py-3 transition-colors hover:border-brand hover:bg-brand-soft"
                     >
-                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Rental IDs</p>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Lease IDs</p>
                         <p class="mt-1 text-2xl font-bold text-slate-900">{{ $rentalIdCount }}</p>
-                        <p class="mt-1 text-sm text-brand-hover">Browse rental IDs</p>
+                        <p class="mt-1 text-sm text-brand-hover">Browse lease IDs</p>
                     </a>
                 </div>
             </div>
         @elseif($portfolios->isNotEmpty())
             <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                Select a portfolio above to access buildings and rental IDs.
+                Select a portfolio above to access buildings and lease IDs.
             </div>
         @endif
     </div>

@@ -29,11 +29,11 @@
                 @forelse($units as $unit)
                     <tr>
                         <td class="px-3 py-3 font-medium">{{ $unit->unit_custom_id ? $unit->rentalIdLabel() : '—' }}</td>
-                        <td class="px-3 py-3">{{ $unit->property->building_nick_name }}</td>
-                        <td class="px-3 py-3">{{ $unit->landlord->displayName() }}</td>
+                        <td class="px-3 py-3">{{ $unit->buildingNickName() }}</td>
+                        <td class="px-3 py-3">{{ $unit->landlord?->displayName() ?: '—' }}</td>
                         <td class="px-3 py-3">{{ $unit->tenant?->displayName() ?: '—' }}</td>
                         <td class="px-3 py-3">{{ $unit->rental_active ? 'Y' : 'N' }}</td>
-                        <td class="px-3 py-3 text-right"><a href="{{ route('units.show', $unit) }}" class="font-medium text-brand-hover hover:underline">Open</a></td>
+                        <td class="px-3 py-3 text-right"><a href="{{ route('units.edit', $unit) }}" class="font-medium text-brand-hover hover:underline">Open</a></td>
                     </tr>
                 @empty
                     <tr><td colspan="6" class="px-3 py-8 text-center text-slate-500">No units yet.</td></tr>

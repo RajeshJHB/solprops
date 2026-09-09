@@ -70,9 +70,16 @@ test('active lease edit page is read only and blocks new or renew actions', func
     $this->actingAs($user)
         ->get(route('units.edit', $unit))
         ->assertSuccessful()
+        ->assertSee('Edit')
+        ->assertDontSee('Deactivate Lease');
+
+    $this->actingAs($user)
+        ->get(route('units.edit', ['unit' => $unit, 'lease_mode' => 'edit']))
+        ->assertSuccessful()
         ->assertSee('Deactivate Lease')
         ->assertSee('New Lease')
-        ->assertSee('Renew Lease');
+        ->assertSee('Renew Lease')
+        ->assertDontSee('Delete unit');
 
     $this->actingAs($user)
         ->put(route('units.update', $unit), [
@@ -83,6 +90,22 @@ test('active lease edit page is read only and blocks new or renew actions', func
             'lease_end_date' => '2026-12-31',
         ])
         ->assertSessionHasErrors('lease_start_date');
+
+    $this->actingAs($user)
+        ->put(route('units.update', $unit), [
+            'property_id' => $property->id,
+            'landlord_id' => $landlord->id,
+            'tenant_id' => $tenant->id,
+            'editing' => '1',
+            'rental_id_action' => 'keep',
+            'lease_start_date' => '2026-02-01',
+            'lease_end_date' => '2026-12-31',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($unit->fresh()->lease_start_date?->format('Y-m-d'))->toBe('2026-02-01')
+        ->and($unit->fresh()->unit_custom_id)->toBe('1');
 
     $this->actingAs($user)
         ->post(route('units.start-new-lease', $unit))
@@ -108,7 +131,7 @@ test('deactivating a fixed term lease on the end date sets lease ended reason', 
             'lease_deactivated_on' => '2026-12-31',
             'lease_end_reason' => LeaseEndReason::LeaseEnded->value,
         ])
-        ->assertRedirect(route('units.show', $unit))
+        ->assertRedirect(route('units.edit', $unit))
         ->assertSessionHas('success');
 
     $unit->refresh();
@@ -119,6 +142,15 @@ test('deactivating a fixed term lease on the end date sets lease ended reason', 
         ->and($unit->rental_active)->toBeFalse()
         ->and($unit->unit_custom_id)->toBe('1')
         ->and($unit->canStartOrRenewLease())->toBeTrue();
+
+    $this->actingAs($user)
+        ->get(route('units.edit', $unit))
+        ->assertSuccessful()
+        ->assertSee('Inactive')
+        ->assertDontSee('data-status="active"', false)
+        ->assertSee('data-lease-deactivated="1"', false)
+        ->assertSee('data-status="inactive"', false)
+        ->assertSee('Lease status: Inactive');
 
     Carbon::setTestNow();
 });
@@ -149,7 +181,7 @@ test('deactivating before the lease end date requires premature confirmation', f
             'lease_end_reason' => LeaseEndReason::PrematureCancellation->value,
             'premature_confirmed' => '1',
         ])
-        ->assertRedirect(route('units.show', $unit));
+        ->assertRedirect(route('units.edit', $unit));
 
     expect($unit->fresh()->lease_end_reason)->toBe(LeaseEndReason::PrematureCancellation);
 
@@ -170,7 +202,7 @@ test('deactivating a month to month lease sets month to month ended', function (
             'lease_deactivated_on' => '2026-09-15',
             'lease_end_reason' => LeaseEndReason::MonthToMonthEnded->value,
         ])
-        ->assertRedirect(route('units.show', $unit));
+        ->assertRedirect(route('units.edit', $unit));
 
     expect($unit->fresh()->lease_end_reason)->toBe(LeaseEndReason::MonthToMonthEnded)
         ->and($unit->fresh()->month_to_month)->toBeTrue();
@@ -204,7 +236,7 @@ test('renew lease keeps the tenant and accepts new dates including past dates', 
             'lease_start_date' => '2024-01-01',
             'lease_end_date' => '2024-12-31',
         ])
-        ->assertRedirect(route('units.show', $unit))
+        ->assertRedirect(route('units.edit', $unit))
         ->assertSessionHasNoErrors();
 
     $unit->refresh();
@@ -245,6 +277,11 @@ test('new lease clears tenant dates and shows an editable save form', function (
 
     $this->actingAs($user)
         ->get(route('units.edit', $unit))
+        ->assertSuccessful()
+        ->assertSee('Edit');
+
+    $this->actingAs($user)
+        ->get(route('units.edit', ['unit' => $unit, 'lease_mode' => 'new']))
         ->assertSuccessful()
         ->assertSee('Starting a new lease')
         ->assertSee('Save', false);

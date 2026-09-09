@@ -22,8 +22,10 @@ use App\Http\Controllers\TenantAttachmentController;
 use App\Http\Controllers\TenantController;
 use App\Http\Controllers\TenantPersonController;
 use App\Http\Controllers\UnitController;
+use App\Http\Controllers\UnitLeaseController;
 use App\Http\Controllers\UnitLeaseDocumentController;
 use App\Http\Controllers\UserRoleController;
+use App\Http\Controllers\UtilityProfileController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -105,11 +107,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('portfolio/rental-portfolios/{rentalPortfolio}', [PortfolioController::class, 'destroyOwn'])->name('portfolio.rental-portfolios.destroy');
     Route::put('portfolio/nickname', [PortfolioController::class, 'updateNickname'])->name('portfolio.nickname');
     Route::resource('banks', BankController::class)->except(['show', 'create', 'edit']);
-    Route::resource('invoices', InvoiceController::class)->only(['create', 'store', 'show']);
+    Route::put('invoices/utility-profile', [InvoiceController::class, 'updateUtilityProfile'])->name('invoices.utility-profile.update');
+    Route::resource('invoices', InvoiceController::class)->only(['create', 'store', 'show', 'edit', 'update']);
     Route::redirect('journal-types', '/debit-types');
     Route::get('debit-types', [JournalTypeController::class, 'debits'])->name('debit-types.index');
     Route::get('credit-types', [JournalTypeController::class, 'credits'])->name('credit-types.index');
     Route::get('utility-types', [JournalTypeController::class, 'utilities'])->name('utility-types.index');
+    Route::resource('utility-profiles', UtilityProfileController::class)->except(['create', 'edit']);
+    Route::get('journal-types/{journalType}/configure', [JournalTypeController::class, 'configure'])->name('journal-types.configure');
+    Route::put('journal-types/{journalType}/tariff', [JournalTypeController::class, 'updateTariff'])->name('journal-types.tariff.update');
     Route::resource('journal-types', JournalTypeController::class)->only(['store', 'update', 'destroy']);
     Route::resource('landlords', LandlordController::class);
     Route::post('landlords/{landlord}/bank-accounts', [LandlordBankAccountController::class, 'store'])->name('landlords.bank-accounts.store');
@@ -120,12 +126,21 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('throttle:60,1')
         ->name('properties.units.check-address');
     Route::post('properties/{property}/units', [PropertyController::class, 'storeUnit'])->name('properties.units.store');
+    Route::get('properties/{property}/units/{unit}', [PropertyController::class, 'showUnit'])->name('properties.units.show');
     Route::get('properties/{property}/units/{unit}/edit', [PropertyController::class, 'editUnit'])->name('properties.units.edit');
     Route::put('properties/{property}/units/{unit}', [PropertyController::class, 'updateUnit'])->name('properties.units.update');
     Route::get('property-details', [PropertyDetailsController::class, 'index'])->name('property-details.index');
+    Route::get('property-details/create', [PropertyDetailsController::class, 'create'])->name('property-details.create');
+    Route::post('property-details', [PropertyDetailsController::class, 'store'])->name('property-details.store');
+    Route::get('property-details/check-address', [PropertyDetailsController::class, 'checkAddress'])
+        ->middleware('throttle:60,1')
+        ->name('property-details.check-address');
     Route::get('property-details/rental-ids', [PropertyDetailsController::class, 'rentalIds'])->name('property-details.rental-ids');
+    Route::get('property-details/rental-ids/{unitLease}/edit', [UnitLeaseController::class, 'edit'])->name('property-details.rental-ids.edit');
+    Route::put('property-details/rental-ids/{unitLease}', [UnitLeaseController::class, 'update'])->name('property-details.rental-ids.update');
     Route::get('property-details/{property}', [PropertyDetailsController::class, 'show'])->name('property-details.show');
-    Route::resource('units', UnitController::class);
+    Route::resource('units', UnitController::class)->except(['show']);
+    Route::put('units/{unit}/utility-profile', [UnitController::class, 'updateUtilityProfile'])->name('units.utility-profile.update');
     Route::post('units/{unit}/start-new-lease', [UnitController::class, 'startNewLease'])->name('units.start-new-lease');
     Route::post('units/{unit}/deactivate', [UnitController::class, 'deactivate'])->name('units.deactivate');
     Route::post('units/{unit}/lease-documents', [UnitLeaseDocumentController::class, 'store'])->name('units.lease-documents.store');

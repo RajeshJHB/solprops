@@ -22,7 +22,7 @@ beforeEach(function () {
     }
 });
 
-test('property edit page shows unit physical fields and saves them', function () {
+test('property edit page saves building details and links out to property physical edits', function () {
     $user = User::factory()->create();
     $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
     $portfolio = PropertyManager::factory()->for($user)->create();
@@ -57,43 +57,69 @@ test('property edit page shows unit physical fields and saves them', function ()
     $this->actingAs($user)
         ->get(route('properties.edit', $property))
         ->assertSuccessful()
-        ->assertSee('Details')
-        ->assertSee('Unit name')
-        ->assertSee('Unit address')
-        ->assertSee('Unit address cannot be changed after the unit is created.')
+        ->assertSee('Address')
+        ->assertDontSee('Edit property')
         ->assertDontSee('Month to month');
+
+    $this->actingAs($user)
+        ->from(route('properties.edit', $property))
+        ->put(route('properties.update', $property), [
+            'building_name' => 'River House',
+            'building_nick_name' => 'RIVER',
+            'building_address' => '',
+            'note' => null,
+        ])
+        ->assertRedirect(route('properties.edit', $property))
+        ->assertSessionHasErrors('building_address');
 
     $this->actingAs($user)
         ->put(route('properties.update', $property), [
             'building_name' => 'River House',
             'building_nick_name' => 'RIVER',
             'building_address' => '1 River Rd',
-            'unit_configuration' => UnitConfiguration::Single->value,
             'note' => null,
-            'units' => [
-                $unit->id => [
-                    'unit_name' => 'Corner flat',
-                    'unit_address' => 'Flat 2',
-                    'unit_size' => '65m2',
-                    'bedrooms' => 2,
-                    'bathrooms' => 2,
-                    'lounge' => '1',
-                    'dining' => '1',
-                    'kitchen' => '1',
-                    'open_plan' => '1',
-                    'parking_covered' => 1,
-                    'parking_open' => 0,
-                    'description' => 'Corner unit with balcony',
-                ],
-            ],
         ])
         ->assertRedirect(route('properties.show', $property))
+        ->assertSessionHasNoErrors();
+
+    expect($unit->fresh()->main_address)->toBe('1 River Rd');
+
+    $this->actingAs($user)
+        ->get(route('properties.show', $property))
+        ->assertSuccessful()
+        ->assertSee('Main address')
+        ->assertSee('1 River Rd')
+        ->assertDontSee('Old address')
+        ->assertDontSee('Edit property');
+
+    $this->actingAs($user)
+        ->get(route('properties.units.edit', [$property, $unit]))
+        ->assertSuccessful()
+        ->assertSee('name="unit_address"', false)
+        ->assertDontSee('Sub address cannot be changed after the property is created.');
+
+    $this->actingAs($user)
+        ->put(route('properties.units.update', [$property, $unit]), [
+            'unit_name' => 'Corner flat',
+            'unit_address' => 'Flat 2',
+            'unit_size' => '65m2',
+            'bedrooms' => 2,
+            'bathrooms' => 2,
+            'lounge' => '1',
+            'dining' => '1',
+            'kitchen' => '1',
+            'open_plan' => '1',
+            'parking_covered' => 1,
+            'parking_open' => 0,
+            'description' => 'Corner unit with balcony',
+        ])
+        ->assertRedirect(route('properties.units.show', [$property, $unit]))
         ->assertSessionHasNoErrors();
 
     $unit->refresh();
 
     expect($unit->unit_name)->toBe('Corner flat')
-        ->and($unit->unit_address)->toBe('Old address')
+        ->and($unit->unit_address)->toBe('Flat 2')
         ->and($unit->unit_size)->toBe('65m2')
         ->and($unit->bedrooms)->toBe(2)
         ->and($unit->bathrooms)->toBe(2)
@@ -106,16 +132,36 @@ test('property edit page shows unit physical fields and saves them', function ()
         ->and($unit->description)->toBe('Corner unit with balcony');
 
     $this->actingAs($user)
-        ->get(route('properties.show', $property))
+        ->get(route('properties.units.show', [$property, $unit]))
+        ->assertSuccessful()
+        ->assertSee('View property')
+        ->assertSee('Unit name')
+        ->assertSee('Main address')
+        ->assertSee('Sub address')
+        ->assertSee('Corner flat')
+        ->assertSee('Flat 2')
+        ->assertSee('65m2')
+        ->assertSee('Lounge')
+        ->assertSee('Dining')
+        ->assertSee('Kitchen')
+        ->assertSee('Open plan')
+        ->assertSee('Parking covered')
+        ->assertSee('Corner unit with balcony')
+        ->assertSee('id="unit_address"', false)
+        ->assertSee('disabled', false)
+        ->assertSee('>Edit</a>', false)
+        ->assertSee('href="'.route('properties.units.edit', [$property, $unit]).'"', false)
+        ->assertDontSee('name="unit_address"', false)
+        ->assertDontSee('Save property')
+        ->assertDontSee('Delete property');
+
+    $this->actingAs($user)
+        ->get(route('property-details.index'))
         ->assertSuccessful()
         ->assertSee('Corner flat')
-        ->assertSee('Old address')
-        ->assertSee('65m2')
-        ->assertSee('Corner unit with balcony')
-        ->assertSee('Details')
-        ->assertSee('Edit Details')
-        ->assertDontSee('>Units</h2>', false)
-        ->assertDontSee('Edit unit');
+        ->assertSee('href="'.route('properties.units.show', [$property, $unit]).'"', false)
+        ->assertDontSee('>View</a>', false)
+        ->assertDontSee('>Edit</a>', false);
 });
 
 test('unit lease update does not clear physical details set on the property page', function () {

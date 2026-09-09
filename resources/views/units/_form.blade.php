@@ -2,6 +2,11 @@
     $unit = $unit ?? null;
     $lockProperty = $lockProperty ?? false;
     $leaseMode = $leaseMode ?? ($unit ? 'view' : 'edit');
+    $rentalRecordEdit = $rentalRecordEdit ?? false;
+    $isCurrentRentalRecord = $isCurrentRentalRecord ?? false;
+    $archivedPropertyNick = $archivedPropertyNick ?? null;
+    $archivedPropertyName = $archivedPropertyName ?? null;
+    $utilityProfileId = $utilityProfileId ?? null;
     $lockedPropertyId = old('property_id', $unit?->property_id ?? $selectedPropertyId ?? null);
     $monthToMonth = filter_var(old('month_to_month', $unit?->month_to_month), FILTER_VALIDATE_BOOLEAN);
     $leaseDeactivated = filter_var(old('lease_deactivated', $unit?->lease_deactivated), FILTER_VALIDATE_BOOLEAN);
@@ -32,20 +37,20 @@
     $leaseLocked = $unit?->isLeaseLocked() ?? false;
     $canStartOrRenew = $unit?->canStartOrRenewLease() ?? false;
     $isRenewing = $leaseMode === 'renew';
-    $isEditing = in_array($leaseMode, ['renew', 'new', 'edit'], true) && ! $leaseLocked;
+    $isEditing = in_array($leaseMode, ['renew', 'new', 'edit'], true);
     $fieldsReadonly = ! $isEditing;
     $tenantLocked = $isRenewing || $fieldsReadonly;
-    $backUrl = $backUrl ?? (
-        $property && $property->unit_configuration === \App\Enums\UnitConfiguration::Multiple
-            ? route('property-details.show', $property)
-            : route('property-details.index')
-    );
+    $from = $from ?? null;
+    $leaseReturnQuery = \App\Support\LeaseScreenReturn::query($from);
+    $backUrl = $backUrl ?? \App\Support\LeaseScreenReturn::backUrl($from);
     $backLabel = $backLabel ?? 'Back';
 @endphp
 <div
     class="space-y-4"
     data-unit-lease-form
     data-lease-locked="{{ $leaseLocked ? '1' : '0' }}"
+    data-lease-deactivated="{{ ($leaseDeactivated && ! $isRenewing) ? '1' : '0' }}"
+    data-current-rental-id="{{ $unit?->unit_custom_id }}"
     data-month-to-month-current="{{ $monthToMonth ? '1' : '0' }}"
     data-lease-end-current="{{ $leaseEnd }}"
 >
@@ -62,26 +67,37 @@
         </div>
 
         @if($isEditing)
+            <input type="hidden" name="editing" value="1">
+            @unless($rentalRecordEdit)
+                <input type="hidden" name="rental_id_action" value="" data-rental-id-action>
+            @endunless
             <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>
-            @if($unit && $leaseMode !== 'edit')
-                <a href="{{ route('units.edit', $unit) }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</a>
+            @if($unit && ! $rentalRecordEdit)
+                <a href="{{ route('units.edit', ['unit' => $unit, ...$leaseReturnQuery]) }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</a>
             @endif
+        @elseif($unit)
+            <a
+                href="{{ route('units.edit', ['unit' => $unit, 'lease_mode' => 'edit', ...$leaseReturnQuery]) }}"
+                class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover"
+            >
+                Edit
+            </a>
         @endif
 
-        @if($unit)
+        @if($unit && $isEditing && ! $rentalRecordEdit)
             <button
                 type="submit"
                 form="start-new-lease"
                 @disabled(! $canStartOrRenew)
                 class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
-                onclick="return confirm('Start a new lease? This clears the tenant, dates, month-to-month settings, deactivation, rental ID, and lease documents.')"
+                onclick="return confirm('Start a new lease? This clears the tenant, dates, month-to-month settings, deactivation, and lease documents. You can keep or replace the lease ID when you save.')"
             >
                 New Lease
             </button>
 
             @if($canStartOrRenew)
                 <a
-                    href="{{ route('units.edit', ['unit' => $unit, 'lease_mode' => 'renew']) }}"
+                    href="{{ route('units.edit', ['unit' => $unit, 'lease_mode' => 'renew', ...$leaseReturnQuery]) }}"
                     class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100"
                 >
                     Renew Lease
@@ -101,8 +117,6 @@
                     Deactivate Lease
                 </button>
             @endif
-        @else
-            <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>
         @endif
 
         <a href="{{ $backUrl }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">{{ $backLabel }}</a>
@@ -117,6 +131,10 @@
         <p class="rounded-lg border border-cyan-200 bg-brand-soft px-3 py-2 text-sm text-slate-800">
             Starting a new lease — choose the tenant and dates, then save.
         </p>
+    @elseif($leaseMode === 'edit' && $isEditing)
+        <p class="rounded-lg border border-cyan-200 bg-brand-soft px-3 py-2 text-sm text-slate-800">
+            Editing lease — you can update this lease, or choose New, Renew, or Deactivate.
+        </p>
     @endif
 
     <div class="grid gap-3 md:grid-cols-2">
@@ -125,9 +143,9 @@
             @if($lockProperty)
                 <input type="hidden" name="property_id" value="{{ $lockedPropertyId }}">
                 <p class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800">
-                    {{ $property->building_nick_name ?? $properties->first()?->building_nick_name }}
+                    {{ $property?->building_nick_name ?? $archivedPropertyNick ?? $properties->first()?->building_nick_name ?? 'None' }}
                     —
-                    {{ $property->building_name ?? $properties->first()?->building_name }}
+                    {{ $property?->building_name ?? $archivedPropertyName ?? $properties->first()?->building_name ?? 'Standalone' }}
                 </p>
             @else
                 <select name="property_id" required @disabled($fieldsReadonly) class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50">
@@ -205,40 +223,237 @@
         <div>
             <h2 class="text-sm font-semibold text-slate-800">Lease</h2>
             <p class="mt-1 text-xs text-slate-500">
-                Active leases are read-only. Use Deactivate Lease to end them, then New Lease or Renew Lease.
-            </p>
+            @if($rentalRecordEdit)
+                Editing this lease ID record. Save writes this ID’s lease details
+                @if($isCurrentRentalRecord)
+                    and the current unit lease.
+                @else
+                    without changing the unit’s current lease ID.
+                @endif
+            @else
+                Active leases open read-only. Click Edit to change the lease, or to start a new lease, renew, or deactivate.
+            @endif
+        </p>
         </div>
 
         <div class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-            <p class="font-medium text-slate-800">Rental ID</p>
+            <p class="font-medium text-slate-800">Lease ID</p>
             <p class="mt-1 font-mono text-slate-700">{{ $unit?->rentalIdLabel() ?? 'Not set yet' }}</p>
+        </div>
+
+        @php
+            $utilityProfiles = $utilityProfiles ?? collect();
+            $selectedProfileId = old('utility_profile_id', $utilityProfileId ?? $unit?->currentLease()?->utility_profile_id);
+        @endphp
+        <div class="rounded-lg border border-slate-200 bg-white px-3 py-2">
+            <label for="utility_profile_id" class="mb-1 block text-sm font-medium">Utility profile</label>
+            <select
+                id="utility_profile_id"
+                name="utility_profile_id"
+                @disabled($fieldsReadonly)
+                class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50"
+            >
+                <option value="">— Select a profile —</option>
+                @foreach($utilityProfiles as $utilityProfile)
+                    <option value="{{ $utilityProfile->id }}" @selected((string) $selectedProfileId === (string) $utilityProfile->id)>
+                        {{ $utilityProfile->name }}
+                    </option>
+                @endforeach
+            </select>
+            <p class="mt-1 text-xs text-slate-500">
+                You can change this during a lease. New invoices use the current profile; past invoices stay as billed.
+            </p>
+            @if($utilityProfiles->isEmpty())
+                <p class="mt-1 text-xs text-amber-800">
+                    Create a utility profile under your user menu first.
+                </p>
+            @endif
+            @error('utility_profile_id')
+                <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+            @enderror
+
+            @php
+                $savedNoteLines = $noteLines ?? collect();
+                $oldNoteLines = old('note_lines');
+
+                if (is_array($oldNoteLines)) {
+                    $noteLineRows = $oldNoteLines !== [] ? $oldNoteLines : [[]];
+                } elseif ($savedNoteLines->isNotEmpty()) {
+                    $noteLineRows = $savedNoteLines
+                        ->map(fn ($line): array => [
+                            'noted_on' => optional($line->noted_on)->format('Y-m-d'),
+                            'amount' => $line->amount,
+                            'note' => $line->note,
+                        ])
+                        ->all();
+                } else {
+                    $noteLineRows = [[]];
+                }
+
+                $debitTypes = $debitTypes ?? collect();
+                $creditTypes = $creditTypes ?? collect();
+                $savedDefaultLines = $defaultLines ?? collect();
+                $oldDefaultLines = old('default_lines');
+
+                if (is_array($oldDefaultLines)) {
+                    $defaultLineRows = $oldDefaultLines !== [] ? $oldDefaultLines : [[]];
+                } elseif ($savedDefaultLines->isNotEmpty()) {
+                    $defaultLineRows = $savedDefaultLines
+                        ->map(fn ($line): array => [
+                            'kind' => $line->kind instanceof \App\Enums\JournalKind ? $line->kind->value : (string) $line->kind,
+                            'journal_type_id' => $line->journal_type_id,
+                            'amount' => $line->amount,
+                        ])
+                        ->all();
+                } else {
+                    $defaultLineRows = [[]];
+                }
+            @endphp
+            <div
+                class="mt-3 space-y-2"
+                data-lease-note-lines
+                data-next-index="{{ count($noteLineRows) }}"
+            >
+                <div>
+                    <p class="text-sm font-medium text-slate-800">Notes</p>
+                    <p class="mt-0.5 text-xs text-slate-500">
+                        Dated amounts and notes for this lease ID.
+                    </p>
+                </div>
+                <div class="overflow-x-auto rounded-lg border border-slate-200">
+                    <table class="min-w-full text-sm">
+                        <thead class="bg-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                            <tr>
+                                <th class="px-2 py-2">Date</th>
+                                <th class="px-2 py-2">Amount</th>
+                                <th class="px-2 py-2">Note</th>
+                            </tr>
+                        </thead>
+                        <tbody data-note-line-rows class="divide-y divide-slate-200 bg-white">
+                            @foreach($noteLineRows as $i => $line)
+                                @include('units.partials.note-line-row', [
+                                    'index' => $i,
+                                    'line' => $line,
+                                    'fieldsReadonly' => $fieldsReadonly,
+                                ])
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    @unless($fieldsReadonly)
+                        <button type="button" data-add-note-line class="text-sm font-medium text-slate-600 hover:underline">Add note</button>
+                        <button type="button" data-remove-note-line class="text-sm font-medium text-red-600 hover:underline">Remove last line</button>
+                    @endunless
+                </div>
+                <template data-note-line-template>
+                    @include('units.partials.note-line-row', [
+                        'index' => '__INDEX__',
+                        'line' => [],
+                        'fieldsReadonly' => false,
+                    ])
+                </template>
+            </div>
+            <div
+                class="mt-3 space-y-2"
+                data-lease-default-lines
+                data-next-index="{{ count($defaultLineRows) }}"
+            >
+                <div>
+                    <p class="text-sm font-medium text-slate-800">Default debits / credits</p>
+                    <p class="mt-0.5 text-xs text-slate-500">
+                        These lines are copied onto new invoices for this lease ID. You can still change them per invoice.
+                    </p>
+                </div>
+                <div class="overflow-x-auto rounded-lg border border-slate-200">
+                    <table class="min-w-full text-sm">
+                        <thead class="bg-slate-100 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                            <tr>
+                                <th class="px-2 py-2">Debit / Credit</th>
+                                <th class="px-2 py-2">Type</th>
+                                <th class="px-2 py-2">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody data-default-line-rows class="divide-y divide-slate-200 bg-white">
+                            @foreach($defaultLineRows as $i => $line)
+                                @include('units.partials.default-line-row', [
+                                    'index' => $i,
+                                    'line' => $line,
+                                    'debitTypes' => $debitTypes,
+                                    'creditTypes' => $creditTypes,
+                                    'fieldsReadonly' => $fieldsReadonly,
+                                ])
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    @unless($fieldsReadonly)
+                        <button type="button" data-add-default-line class="text-sm font-medium text-slate-600 hover:underline">Add debit / credit line</button>
+                        <button type="button" data-remove-default-line class="text-sm font-medium text-red-600 hover:underline">Remove last line</button>
+                    @endunless
+                </div>
+                <template data-default-line-template>
+                    @include('units.partials.default-line-row', [
+                        'index' => '__INDEX__',
+                        'line' => [],
+                        'debitTypes' => $debitTypes,
+                        'creditTypes' => $creditTypes,
+                        'fieldsReadonly' => false,
+                    ])
+                </template>
+                <script type="application/json" data-debit-types>@json($debitTypes->map(fn ($type) => ['id' => $type->id, 'name' => $type->name])->values())</script>
+                <script type="application/json" data-credit-types>@json($creditTypes->map(fn ($type) => ['id' => $type->id, 'name' => $type->name])->values())</script>
+            </div>
         </div>
 
         <div class="flex flex-wrap items-end gap-3">
             <div>
                 <label class="mb-1 block text-sm font-medium">Lease start date</label>
-                <input
-                    type="date"
-                    name="lease_start_date"
-                    data-lease-start
-                    value="{{ $leaseStart }}"
-                    @readonly($fieldsReadonly)
-                    class="w-36 rounded-lg border border-slate-300 px-2 py-1.5 text-sm read-only:bg-slate-50"
-                >
+                @if($fieldsReadonly)
+                    <input type="hidden" name="lease_start_date" value="{{ $leaseStart }}">
+                    <input
+                        type="date"
+                        data-lease-start
+                        value="{{ $leaseStart }}"
+                        readonly
+                        disabled
+                        class="w-36 rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 text-sm"
+                    >
+                @else
+                    <input
+                        type="date"
+                        name="lease_start_date"
+                        data-lease-start
+                        value="{{ $leaseStart }}"
+                        class="w-36 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                    >
+                @endif
                 @error('lease_start_date')
                     <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                 @enderror
             </div>
             <div>
                 <label class="mb-1 block text-sm font-medium">Lease end date</label>
-                <input
-                    type="date"
-                    name="lease_end_date"
-                    data-lease-end
-                    value="{{ $leaseEnd }}"
-                    @readonly($fieldsReadonly)
-                    class="w-36 rounded-lg border border-slate-300 px-2 py-1.5 text-sm read-only:bg-slate-50"
-                >
+                @if($fieldsReadonly)
+                    <input type="hidden" name="lease_end_date" value="{{ $leaseEnd }}">
+                    <input
+                        type="date"
+                        data-lease-end
+                        value="{{ $leaseEnd }}"
+                        readonly
+                        disabled
+                        class="w-36 rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 text-sm"
+                    >
+                @else
+                    <input
+                        type="date"
+                        name="lease_end_date"
+                        data-lease-end
+                        value="{{ $leaseEnd }}"
+                        class="w-36 rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                    >
+                @endif
                 @error('lease_end_date')
                     <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                 @enderror
@@ -297,14 +512,56 @@
         </div>
 
         <div class="grid gap-3 md:grid-cols-3">
-            <div class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-                <p class="font-medium text-slate-800">Deactivation date</p>
-                <p class="mt-1 text-slate-700">{{ $leaseDeactivatedOn ?: '—' }}</p>
-            </div>
-            <div class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-                <p class="font-medium text-slate-800">Lease end reason</p>
-                <p class="mt-1 text-slate-700">{{ $leaseEndReason?->label() ?: '—' }}</p>
-            </div>
+            @if($rentalRecordEdit)
+                <div>
+                    <label class="mb-1 block text-sm font-medium">Deactivated</label>
+                    <label class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                        <input type="hidden" name="lease_deactivated" value="0">
+                        <input
+                            type="checkbox"
+                            name="lease_deactivated"
+                            value="1"
+                            @checked($leaseDeactivated)
+                        >
+                        Yes
+                    </label>
+                </div>
+                <div>
+                    <label class="mb-1 block text-sm font-medium">Deactivation date</label>
+                    <input
+                        type="date"
+                        name="lease_deactivated_on"
+                        value="{{ $leaseDeactivatedOn }}"
+                        class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                    >
+                    @error('lease_deactivated_on')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div>
+                    <label class="mb-1 block text-sm font-medium">Lease end reason</label>
+                    <select name="lease_end_reason" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+                        <option value="">—</option>
+                        @foreach(\App\Enums\LeaseEndReason::cases() as $reason)
+                            <option value="{{ $reason->value }}" @selected(old('lease_end_reason', $leaseEndReason?->value) === $reason->value)>
+                                {{ $reason->label() }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('lease_end_reason')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+            @else
+                <div class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                    <p class="font-medium text-slate-800">Deactivation date</p>
+                    <p class="mt-1 text-slate-700">{{ $leaseDeactivatedOn ?: '—' }}</p>
+                </div>
+                <div class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                    <p class="font-medium text-slate-800">Lease end reason</p>
+                    <p class="mt-1 text-slate-700">{{ $leaseEndReason?->label() ?: '—' }}</p>
+                </div>
+            @endif
             <div class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
                 <p class="font-medium text-slate-800">Rental status</p>
                 <p class="mt-1">
@@ -323,7 +580,7 @@
             <label class="mb-1 block text-sm font-medium">Lease documents</label>
             <p class="mb-2 text-xs text-slate-500">PDF, JPG, PNG, DOC/DOCX up to 10 MB each.</p>
 
-            @if($unit)
+            @if($unit && (! $rentalRecordEdit || $isCurrentRentalRecord))
                 <ul class="mb-3 space-y-2">
                     @forelse($unit->leaseDocuments as $document)
                         <li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
@@ -364,7 +621,7 @@
                 </ul>
             @endif
 
-            @if($isEditing || ! $unit)
+            @if(($isEditing || ! $unit) && (! $rentalRecordEdit || $isCurrentRentalRecord))
                 <div
                     data-lease-dropzone
                     class="flex cursor-pointer flex-col items-center rounded-lg border-2 border-dashed border-slate-300 bg-white p-6 text-center transition-colors hover:border-brand hover:bg-slate-50"
@@ -394,25 +651,36 @@
     <div class="flex flex-wrap items-center gap-3">
         @if($isEditing || ! $unit)
             <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>
+        @elseif($unit)
+            <a
+                href="{{ route('units.edit', ['unit' => $unit, 'lease_mode' => 'edit', ...$leaseReturnQuery]) }}"
+                class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover"
+            >
+                Edit
+            </a>
         @endif
         <a href="{{ $backUrl }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">{{ $backLabel }}</a>
-        @if($unit)
-            @php
-                $deletesProperty = $unit->deletingWouldRemoveProperty();
-                $deleteConfirm = $deletesProperty
-                    ? 'Delete this unit and the property? Related rental IDs will be kept with status Deleted Prop.'
-                    : 'Delete this unit? Related rental IDs will be kept with status Deleted Prop.';
-            @endphp
-            <button
-                type="submit"
-                form="delete-unit"
-                class="rounded-lg px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
-                onclick="return confirm({{ \Illuminate\Support\Js::from($deleteConfirm) }})"
-            >
-                Delete unit
-            </button>
-        @endif
     </div>
+
+    @if($unit && $isEditing && filled($unit->unit_custom_id) && ! $rentalRecordEdit)
+        <div
+            data-rental-id-dialog
+            class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4"
+        >
+            <div class="w-full max-w-md space-y-4 rounded-lg border border-slate-200 bg-white p-5">
+                <h2 class="text-lg font-semibold text-slate-900">Lease ID</h2>
+                <p class="text-sm text-slate-600">
+                    Keep <span class="font-mono font-semibold">{{ $unit->rentalIdLabel() }}</span>
+                    or issue a new lease ID for this lease?
+                </p>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" data-rental-id-keep class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Keep lease ID</button>
+                    <button type="button" data-rental-id-new class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100">New lease ID</button>
+                    <button type="button" data-rental-id-cancel class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
 
 <script>
@@ -431,6 +699,9 @@
     const fileInput = root.querySelector('[data-lease-file]');
     const filenameList = root.querySelector('[data-lease-filename-list]');
     const deactivateButton = root.querySelector('[data-deactivate-lease]');
+    const rentalIdDialog = root.querySelector('[data-rental-id-dialog]');
+    const rentalIdActionInput = root.querySelector('[data-rental-id-action]');
+    const leaseForm = root.closest('form');
 
     function todayIso() {
         const today = new Date();
@@ -504,9 +775,12 @@
         const leaseEnd = parseDate(endInput?.value);
         const m2mStartDate = parseDate(m2mStart?.value);
         const locked = root.dataset.leaseLocked === '1';
+        const deactivated = root.dataset.leaseDeactivated === '1';
 
         let leaseStatus = 'inactive';
-        if (locked) {
+        if (deactivated) {
+            leaseStatus = 'inactive';
+        } else if (locked) {
             leaseStatus = statusBadges[0]?.dataset.status || 'active';
         } else if (m2m) {
             if (m2mStartDate) {
@@ -651,6 +925,62 @@
 
         filenameList.classList.remove('hidden');
     }
+
+    function openRentalIdDialog() {
+        if (!rentalIdDialog) {
+            return;
+        }
+
+        rentalIdDialog.classList.remove('hidden');
+        rentalIdDialog.classList.add('flex');
+    }
+
+    function closeRentalIdDialog() {
+        if (!rentalIdDialog) {
+            return;
+        }
+
+        rentalIdDialog.classList.add('hidden');
+        rentalIdDialog.classList.remove('flex');
+    }
+
+    function submitWithRentalIdAction(action) {
+        if (rentalIdActionInput) {
+            rentalIdActionInput.value = action;
+        }
+
+        closeRentalIdDialog();
+        leaseForm?.submit();
+    }
+
+    leaseForm?.addEventListener('submit', (event) => {
+        if (!rentalIdDialog || !rentalIdActionInput) {
+            return;
+        }
+
+        if (rentalIdActionInput.value === 'keep' || rentalIdActionInput.value === 'new') {
+            return;
+        }
+
+        const currentId = (root.dataset.currentRentalId || '').trim();
+
+        if (currentId === '') {
+            return;
+        }
+
+        event.preventDefault();
+        openRentalIdDialog();
+    });
+
+    rentalIdDialog?.querySelector('[data-rental-id-keep]')?.addEventListener('click', () => {
+        submitWithRentalIdAction('keep');
+    });
+    rentalIdDialog?.querySelector('[data-rental-id-new]')?.addEventListener('click', () => {
+        submitWithRentalIdAction('new');
+    });
+    rentalIdDialog?.querySelector('[data-rental-id-cancel]')?.addEventListener('click', () => {
+        closeRentalIdDialog();
+    });
 
     refreshLeaseUi();
 })();

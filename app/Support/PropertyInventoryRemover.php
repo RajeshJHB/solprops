@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Enums\UnitConfiguration;
 use App\Models\Property;
 use App\Models\Unit;
 use App\Models\UnitLease;
@@ -11,21 +10,12 @@ use Illuminate\Support\Facades\DB;
 class PropertyInventoryRemover
 {
     /**
-     * Remove a unit, keep its rental IDs as Deleted Prop, and delete the
-     * property when it is single-unit or has no units left.
+     * Remove a unit and keep its lease IDs as Deleted Prop. The building stays.
      */
     public function removeUnit(Unit $unit): bool
     {
         return DB::transaction(function () use ($unit): bool {
-            $property = $unit->property()->firstOrFail();
-            $deletesProperty = $property->unit_configuration === UnitConfiguration::Single
-                || $property->units()->count() <= 1;
-
-            if ($deletesProperty) {
-                $this->deletePropertyRecords($property);
-
-                return true;
-            }
+            $property = $unit->property;
 
             $this->archiveLeasesForUnit($unit, $property);
             $unit->loadMissing('leaseDocuments');
@@ -37,7 +27,7 @@ class PropertyInventoryRemover
     }
 
     /**
-     * Remove a property and every unit, keeping related rental IDs as Deleted Prop.
+     * Remove a building and every property, keeping related lease IDs as Deleted Prop.
      */
     public function removeProperty(Property $property): void
     {
@@ -59,7 +49,7 @@ class PropertyInventoryRemover
         $property->delete();
     }
 
-    private function archiveLeasesForUnit(Unit $unit, Property $property): void
+    private function archiveLeasesForUnit(Unit $unit, ?Property $property): void
     {
         $leases = UnitLease::query()
             ->where('unit_id', $unit->id)
@@ -81,15 +71,15 @@ class PropertyInventoryRemover
             ->get();
     }
 
-    private function archiveLease(UnitLease $lease, Property $property, ?Unit $unit): void
+    private function archiveLease(UnitLease $lease, ?Property $property, ?Unit $unit): void
     {
         if ($lease->property_deleted) {
             return;
         }
 
         $lease->forceFill([
-            'archived_property_nick_name' => $property->building_nick_name,
-            'archived_property_name' => $property->building_name,
+            'archived_property_nick_name' => $property?->building_nick_name ?? 'None',
+            'archived_property_name' => $property?->building_name ?? 'None',
             'archived_unit_name' => $unit?->displayName(),
             'archived_unit_address' => $unit?->unit_address,
             'property_deleted' => true,

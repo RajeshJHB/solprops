@@ -117,7 +117,7 @@ test('role manager can set a users active rental portfolio from allocated portfo
     expect($user->fresh()->active_rental_portfolio_id)->toBe($portfolio->id);
 });
 
-test('dashboard lets users select an active portfolio and shows available buildings and rental ids', function () {
+test('dashboard lets users select an active portfolio and shows available buildings and lease ids', function () {
     $user = portfolioUser('Hidden Workspace Nick');
     $workspace = $user->propertyManager;
     $lease = leaseForWorkspace($workspace);
@@ -135,9 +135,9 @@ test('dashboard lets users select an active portfolio and shows available buildi
         ->assertSuccessful()
         ->assertSee('Active portfolio')
         ->assertSee('Visible Rental Set')
-        ->assertSee('Select a portfolio to unlock its buildings and rental IDs')
+        ->assertSee('Select a portfolio to unlock its buildings and lease IDs')
         ->assertSee('A Role Manager allocates portfolios')
-        ->assertSee('Select a portfolio above to access buildings and rental IDs')
+        ->assertSee('Select a portfolio above to access buildings and lease IDs')
         ->assertDontSee('— New portfolio —')
         ->assertDontSee('Create portfolio')
         ->assertDontSee('Delete portfolio')
@@ -150,10 +150,10 @@ test('dashboard lets users select an active portfolio and shows available buildi
         ->assertSuccessful()
         ->assertSee('Available in Visible Rental Set')
         ->assertSee('Buildings')
-        ->assertSee('Rental IDs')
+        ->assertSee('Lease IDs')
         ->assertSee('Browse buildings')
-        ->assertSee('Browse rental IDs')
-        ->assertDontSee('Select a portfolio above to access buildings and rental IDs');
+        ->assertSee('Browse lease IDs')
+        ->assertDontSee('Select a portfolio above to access buildings and lease IDs');
 });
 
 test('users can still manage their own portfolios via portfolio endpoints', function () {

@@ -43,12 +43,13 @@ test('single unit property details returns not found when property has no portfo
         ->assertNotFound();
 });
 
-test('buildings page shows rental id tenant and status for single unit properties', function () {
+test('property details lists lease id tenant and status for each property', function () {
     $user = propertyDetailsManager();
     $portfolio = $user->propertyManager;
     $property = Property::factory()->for($portfolio)->create([
         'building_nick_name' => 'River',
         'building_name' => 'River Cottage',
+        'building_address' => '12 River Road',
         'unit_configuration' => UnitConfiguration::Single,
     ]);
     $landlord = Landlord::factory()->for($portfolio)->create();
@@ -65,6 +66,7 @@ test('buildings page shows rental id tenant and status for single unit propertie
         'property_id' => $property->id,
         'landlord_id' => $landlord->id,
         'tenant_id' => $tenant->id,
+        'main_address' => '12 River Road',
         'unit_custom_id' => '7',
         'lease_start_date' => '2026-01-01',
         'lease_end_date' => '2026-12-31',
@@ -75,17 +77,25 @@ test('buildings page shows rental id tenant and status for single unit propertie
     $this->actingAs($user)
         ->get(route('property-details.index'))
         ->assertSuccessful()
-        ->assertSee('Single-unit properties')
-        ->assertSee('River')
+        ->assertSee('Properties')
         ->assertSee('River Cottage')
-        ->assertSee('Rental ID')
-        ->assertSee('Rental ID 7')
+        ->assertSee('(River)')
+        ->assertDontSee('href="'.route('properties.show', $property).'"', false)
+        ->assertSee('Main address')
+        ->assertSee('12 River Road')
+        ->assertSee('Lease ID')
+        ->assertSee('Lease ID 7')
+        ->assertSee('href="'.route('units.edit', $unit).'"', false)
+        ->assertDontSee('>View</a>', false)
+        ->assertSee('href="'.route('properties.units.show', [$property, $unit]).'"', false)
+        ->assertDontSee('>Lease</a>', false)
+        ->assertDontSee('>Edit</a>', false)
         ->assertSee('Sam')
         ->assertSee('Active')
         ->assertDontSee('Unit set up');
 });
 
-test('property details shows rental id not set when lease is active without a rental id', function () {
+test('property details shows lease id not set when lease is active without a lease id', function () {
     $user = User::factory()->create();
     $user->roles()->attach(Role::query()->where('number', AppRole::RoleManager->value)->first());
     PropertyManager::factory()->for($user)->create();
@@ -106,17 +116,17 @@ test('property details shows rental id not set when lease is active without a re
         'rental_active' => true,
     ]);
 
-    expect($unit->rentalIdDisplayLabel())->toBe('Rental ID not set');
+    expect($unit->rentalIdDisplayLabel())->toBe('Lease ID not set');
 
     $this->actingAs($user)
         ->get(route('property-details.index'))
         ->assertSuccessful()
         ->assertSee('Cu_Prop')
         ->assertSee('Active')
-        ->assertSee('Rental ID not set');
+        ->assertSee('Lease ID not set');
 });
 
-test('multiple unit property details shows the units list page', function () {
+test('property details shows every property in one list', function () {
     $user = propertyDetailsManager();
     $property = Property::factory()->for($user->propertyManager)->create([
         'building_nick_name' => 'Heights',
@@ -145,7 +155,7 @@ test('multiple unit property details shows the units list page', function () {
     $this->actingAs($user)
         ->get(route('property-details.show', $property))
         ->assertSuccessful()
-        ->assertSee('Add unit')
+        ->assertSee('Add property')
         ->assertSee('Conrad Heights')
         ->assertSee('Coffee Shop')
         ->assertSee('Chop Stix')
@@ -154,16 +164,17 @@ test('multiple unit property details shows the units list page', function () {
     $this->actingAs($user)
         ->get(route('property-details.index'))
         ->assertSuccessful()
-        ->assertSee('Multiple-unit properties')
         ->assertSee('Coffee Shop')
         ->assertSee('Chop Stix')
+        ->assertSee('Conrad Heights')
+        ->assertSee('(Heights)')
         ->assertDontSee('View units')
-        ->assertSee('Details')
+        ->assertDontSee('>View</a>', false)
+        ->assertDontSee('>Lease</a>', false)
         ->assertSee('href="'.route('units.edit', $coffeeShop).'"', false)
         ->assertSee('href="'.route('units.edit', $chopStix).'"', false)
-        ->assertDontSee('href="'.route('units.show', $coffeeShop).'"', false)
-        ->assertDontSee('>View</a>', false)
-        ->assertDontSee('>Lease</a>', false);
+        ->assertSee('href="'.route('properties.units.show', [$property, $coffeeShop]).'"', false)
+        ->assertSee('href="'.route('properties.units.show', [$property, $chopStix]).'"', false);
 });
 
 test('units index redirects to property details', function () {
@@ -174,7 +185,7 @@ test('units index redirects to property details', function () {
         ->assertRedirect(route('property-details.index'));
 });
 
-test('single unit lease edit back link exits to property details index', function () {
+test('lease edit back link exits to the properties list', function () {
     $user = propertyDetailsManager();
     $property = Property::factory()->for($user->propertyManager)->create([
         'unit_configuration' => UnitConfiguration::Single,
@@ -196,7 +207,7 @@ test('single unit lease edit back link exits to property details index', functio
         ->assertDontSee('href="'.route('property-details.show', $property).'"', false);
 });
 
-test('rental id menu lists complete rental records for the portfolio', function () {
+test('lease id menu lists complete rental records for the portfolio', function () {
     $user = propertyDetailsManager();
     $portfolio = $user->propertyManager;
     $property = Property::factory()->for($portfolio)->create([
@@ -235,8 +246,8 @@ test('rental id menu lists complete rental records for the portfolio', function 
     $this->actingAs($user)
         ->get(route('property-details.rental-ids'))
         ->assertSuccessful()
-        ->assertSee('Rental ID')
-        ->assertSee('Rental ID 2')
+        ->assertSee('Lease ID')
+        ->assertSee('Lease ID 2')
         ->assertSee('Oak')
         ->assertSee('Shop A')
         ->assertSee('Ground floor')
@@ -249,10 +260,13 @@ test('rental id menu lists complete rental records for the portfolio', function 
         ->assertSee('Active')
         ->assertSee('option value="active"', false)
         ->assertSee('option value="inactive"', false)
-        ->assertSee('All Rental IDs');
+        ->assertSee('All Lease IDs')
+        ->assertSee('>Lease</a>', false)
+        ->assertDontSee('>View</a>', false)
+        ->assertDontSee('>Edit</a>', false);
 });
 
-test('rental id page defaults to active and can filter inactive and all', function () {
+test('lease id page defaults to active and can filter inactive and all', function () {
     $user = propertyDetailsManager();
     $portfolio = $user->propertyManager;
     $property = Property::factory()->for($portfolio)->create([
@@ -291,28 +305,28 @@ test('rental id page defaults to active and can filter inactive and all', functi
         ->get(route('property-details.rental-ids'))
         ->assertSuccessful()
         ->assertSee('Active Unit')
-        ->assertSee('Rental ID 10')
+        ->assertSee('Lease ID 10')
         ->assertDontSee('Inactive Unit')
-        ->assertDontSee('Rental ID 11');
+        ->assertDontSee('Lease ID 11');
 
     $this->actingAs($user)
         ->get(route('property-details.rental-ids', ['status' => 'inactive']))
         ->assertSuccessful()
         ->assertSee('Inactive Unit')
-        ->assertSee('Rental ID 11')
+        ->assertSee('Lease ID 11')
         ->assertDontSee('Active Unit')
-        ->assertDontSee('Rental ID 10');
+        ->assertDontSee('Lease ID 10');
 
     $this->actingAs($user)
         ->get(route('property-details.rental-ids', ['status' => 'all']))
         ->assertSuccessful()
         ->assertSee('Active Unit')
         ->assertSee('Inactive Unit')
-        ->assertSee('Rental ID 10')
-        ->assertSee('Rental ID 11');
+        ->assertSee('Lease ID 10')
+        ->assertSee('Lease ID 11');
 });
 
-test('deactivated rental ids remain listed after a unit receives a new rental id', function () {
+test('deactivated lease ids remain listed after a unit receives a new lease id', function () {
     $user = propertyDetailsManager();
     $portfolio = $user->propertyManager;
     $property = Property::factory()->for($portfolio)->create([
@@ -362,18 +376,18 @@ test('deactivated rental ids remain listed after a unit receives a new rental id
     $this->actingAs($user)
         ->get(route('property-details.rental-ids', ['status' => 'inactive']))
         ->assertSuccessful()
-        ->assertSee('Rental ID 1')
-        ->assertDontSee('Rental ID 2');
+        ->assertSee('Lease ID 1')
+        ->assertDontSee('Lease ID 2');
 
     $this->actingAs($user)
         ->get(route('property-details.rental-ids'))
         ->assertSuccessful()
-        ->assertSee('Rental ID 2')
-        ->assertDontSee('Rental ID 1');
+        ->assertSee('Lease ID 2')
+        ->assertDontSee('Lease ID 1');
 
     $this->actingAs($user)
         ->get(route('property-details.rental-ids', ['status' => 'all']))
         ->assertSuccessful()
-        ->assertSee('Rental ID 1')
-        ->assertSee('Rental ID 2');
+        ->assertSee('Lease ID 1')
+        ->assertSee('Lease ID 2');
 });

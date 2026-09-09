@@ -17,9 +17,9 @@
         <h1 class="text-2xl font-bold text-slate-900">Rental portfolios</h1>
         <p class="mt-1 text-sm text-slate-600">
             @if($canSelectUser)
-                Select a user and portfolio to update rental IDs, or use New / Delete to manage portfolios.
+                Select a user and portfolio to update lease IDs, or use New / Delete to manage portfolios.
             @else
-                Manage your portfolios and the rental IDs allocated to you. Your user account is fixed.
+                Manage your portfolios and the lease IDs allocated to you. Your user account is fixed.
             @endif
         </p>
     </div>
@@ -162,7 +162,7 @@
 
         <div>
             <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <label class="block text-sm font-medium">All rental IDs *</label>
+                <label class="block text-sm font-medium">All Lease IDs *</label>
                 <span class="text-xs text-slate-500" id="lease-count">{{ $leases->count() }} total</span>
             </div>
             <div class="max-h-[28rem] overflow-x-auto overflow-y-auto rounded-lg border border-slate-200">
@@ -174,7 +174,7 @@
                             </th>
                             <th class="px-3 py-2 text-left font-semibold">
                                 <button type="button" class="inline-flex items-center gap-1 hover:text-slate-900" data-sort-key="rental_id" data-sort-type="number">
-                                    Rental ID <span class="sort-indicator text-xs text-slate-400"></span>
+                                    Lease ID <span class="sort-indicator text-xs text-slate-400"></span>
                                 </button>
                             </th>
                             <th class="px-3 py-2 text-left font-semibold">
@@ -233,7 +233,7 @@
                             </tr>
                         @empty
                             <tr data-empty-row="1">
-                                <td colspan="7" class="px-3 py-8 text-center text-slate-500">No rental IDs yet.</td>
+                                <td colspan="7" class="px-3 py-8 text-center text-slate-500">No lease IDs yet.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -343,12 +343,12 @@ document.addEventListener('DOMContentLoaded', function () {
         if (createMode) {
             form.action = storeUrl;
             submitButton.textContent = 'Create portfolio';
-            modeHint.textContent = 'Create mode — enter a name, select rental IDs, then create. Use Cancel to go back.';
+            modeHint.textContent = 'Create mode — enter a name, select lease IDs, then create. Use Cancel to go back.';
         } else {
             form.action = updateUrl;
             methodSpoof.innerHTML = '<input type="hidden" name="_method" value="PUT">';
             submitButton.textContent = 'Update portfolio';
-            modeHint.textContent = 'Update mode — change the name and/or rental IDs, then update.';
+            modeHint.textContent = 'Update mode — change the name and/or lease IDs, then update.';
         }
 
         syncActionButtons();

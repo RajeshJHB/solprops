@@ -72,7 +72,6 @@ test('property create is allowed when active rental licence slots are full', fun
             'building_name' => 'Second Building',
             'building_nick_name' => 'SEC-2',
             'building_address' => '1 Test Road',
-            'unit_configuration' => 'single',
             'note' => null,
         ])
         ->assertRedirect()
@@ -81,7 +80,30 @@ test('property create is allowed when active rental licence slots are full', fun
     expect(Property::query()->count())->toBe(2);
 });
 
-test('creating a property creates an inactive rental id in the active portfolio', function () {
+test('a building cannot be saved without an address', function () {
+    $user = actingAsPropertyManager();
+
+    $this->actingAs($user)
+        ->get(route('properties.create'))
+        ->assertSuccessful()
+        ->assertSee('Address *')
+        ->assertSee('data-building-name-nick', false);
+
+    $this->actingAs($user)
+        ->from(route('properties.create'))
+        ->post(route('properties.store'), [
+            'building_name' => 'No Address House',
+            'building_nick_name' => 'NAH-1',
+            'building_address' => '   ',
+            'note' => null,
+        ])
+        ->assertRedirect(route('properties.create'))
+        ->assertSessionHasErrors('building_address');
+
+    expect(Property::query()->where('building_nick_name', 'NAH-1')->exists())->toBeFalse();
+});
+
+test('creating a building does not create a lease id', function () {
     $user = actingAsPropertyManager();
 
     $response = $this->actingAs($user)
@@ -89,7 +111,6 @@ test('creating a property creates an inactive rental id in the active portfolio'
             'building_name' => 'Harbour View',
             'building_nick_name' => 'HAR-1',
             'building_address' => '9 Quay Street',
-            'unit_configuration' => 'multiple',
             'note' => null,
         ]);
 
@@ -99,24 +120,27 @@ test('creating a property creates an inactive rental id in the active portfolio'
 
     $response->assertRedirect(route('properties.show', $property));
 
-    $lease = UnitLease::query()
-        ->where('property_id', $property->id)
-        ->first();
-
-    expect($lease)->not->toBeNull()
-        ->and($lease->rental_active)->toBeFalse()
-        ->and($lease->landlord_id)->toBeNull()
-        ->and($lease->unit_id)->toBeNull()
-        ->and($user->fresh()->activeRentalPortfolio->unitLeases()->whereKey($lease->id)->exists())->toBeTrue();
+    expect(UnitLease::query()->where('property_id', $property->id)->exists())->toBeFalse()
+        ->and($property->units()->exists())->toBeFalse()
+        ->and($property->rental_portfolio_id)->toBe($user->active_rental_portfolio_id);
 
     $this->actingAs($user->fresh(['roles', 'activeRentalPortfolio']))
         ->get(route('properties.index'))
         ->assertSuccessful()
+        ->assertSee('Building name')
+        ->assertSee('Main address')
+        ->assertSee('Date created')
+        ->assertSee('Properties')
+        ->assertDontSee('Nick name')
+        ->assertDontSee('>Open</a>', false)
         ->assertSee('Harbour View')
-        ->assertSee('HAR-1');
+        ->assertSee('9 Quay Street')
+        ->assertSee('(HAR-1)')
+        ->assertSee('href="'.route('properties.show', $property).'"', false)
+        ->assertSee($property->created_at->format('Y-m-d'));
 });
 
-test('role manager property create always adds a rental id to the rental portfolios list', function () {
+test('role manager building create does not add a lease id', function () {
     $roleManager = User::factory()->create();
     $roleManager->roles()->attach(Role::query()->where('number', AppRole::RoleManager->value)->first());
     PropertyManager::factory()->for($roleManager)->create();
@@ -130,26 +154,22 @@ test('role manager property create always adds a rental id to the rental portfol
             'building_name' => 'Role Manager Tower',
             'building_nick_name' => 'RMT-1',
             'building_address' => '100 Admin Way',
-            'unit_configuration' => 'multiple',
             'note' => null,
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
     $property = Property::query()->where('building_nick_name', 'RMT-1')->firstOrFail();
-    $lease = UnitLease::query()->where('property_id', $property->id)->first();
 
-    expect($lease)->not->toBeNull()
-        ->and($lease->rental_active)->toBeFalse();
+    expect(UnitLease::query()->where('property_id', $property->id)->exists())->toBeFalse();
 
     $this->actingAs($roleManager)
         ->get(route('rental-portfolios.index'))
         ->assertSuccessful()
-        ->assertSee($lease->rentalIdLabel())
-        ->assertSee('RMT-1');
+        ->assertDontSee('RMT-1');
 });
 
-test('creating a single unit property also creates a shell unit for the placeholder rental id', function () {
+test('creating a building does not create a shell unit', function () {
     $user = actingAsPropertyManager();
 
     $this->actingAs($user)
@@ -157,20 +177,14 @@ test('creating a single unit property also creates a shell unit for the placehol
             'building_name' => 'Cottage',
             'building_nick_name' => 'COT-1',
             'building_address' => '1 Lane',
-            'unit_configuration' => 'single',
             'note' => null,
         ])
         ->assertRedirect();
 
     $property = Property::query()->where('building_nick_name', 'COT-1')->firstOrFail();
-    $unit = $property->units()->first();
-    $lease = UnitLease::query()->where('property_id', $property->id)->first();
 
-    expect($unit)->not->toBeNull()
-        ->and($unit->unit_name)->toBe('COT-1')
-        ->and($unit->unit_custom_id)->toBe($lease->rental_id)
-        ->and($unit->rental_active)->toBeFalse()
-        ->and($lease->unit_id)->toBe($unit->id);
+    expect($property->units()->exists())->toBeFalse()
+        ->and(UnitLease::query()->where('property_id', $property->id)->exists())->toBeFalse();
 });
 
 test('placeholder backfill reuses an existing single unit instead of creating another', function () {
@@ -193,7 +207,7 @@ test('placeholder backfill reuses an existing single unit instead of creating an
 
     expect(UnitLease::query()->where('property_id', $property->id)->exists())->toBeFalse();
 
-    $lease = app(PropertyPlaceholderRental::class)->createFor($property);
+    $lease = app(PropertyPlaceholderRental::class)->createForUnit($unit);
 
     expect($property->units()->count())->toBe(1)
         ->and($unit->fresh()->unit_custom_id)->toBe($lease->rental_id)

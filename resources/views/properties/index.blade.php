@@ -8,22 +8,22 @@
         <div>
             <h1 class="text-2xl font-bold text-slate-900">Buildings</h1>
             <p class="text-sm text-slate-600">
-                @if(!empty($isRoleManager))
-                    Viewing all properties across every workspace.
+                @if(!empty($viewingAllWorkspaces))
+                    Viewing all buildings across every workspace.
                 @elseif($portfolio)
                     Licence:
                     @if($portfolio->isUnlimited())
-                        unlimited active rental IDs
+                        unlimited active lease IDs
                     @else
-                        {{ $portfolio->activeRentalCount() }} / {{ $portfolio->max_properties }} active rental IDs
+                        {{ $portfolio->activeRentalCount() }} / {{ $portfolio->max_properties }} active lease IDs
                     @endif
                 @else
-                    Select an active rental portfolio to manage properties.
+                    Select an active rental portfolio to manage buildings.
                 @endif
             </p>
         </div>
         @if($portfolio)
-            <a href="{{ route('properties.create') }}" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-brand-hover">Add property</a>
+            <a href="{{ route('properties.create') }}" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-brand-hover">Add building</a>
         @endif
     </div>
 
@@ -35,26 +35,27 @@
         <table class="min-w-full divide-y divide-slate-200 text-sm">
             <thead class="bg-slate-50">
                 <tr>
-                    <th class="px-3 py-2 text-left font-semibold">Nick name</th>
-                    <th class="px-3 py-2 text-left font-semibold">Building</th>
-                    <th class="px-3 py-2 text-left font-semibold">Units</th>
-                    <th class="px-3 py-2 text-left font-semibold">Config</th>
-                    <th class="px-3 py-2 text-left font-semibold"></th>
+                    <th class="px-3 py-2 text-left font-semibold">Building name</th>
+                    <th class="px-3 py-2 text-left font-semibold">Main address</th>
+                    <th class="px-3 py-2 text-left font-semibold">Date created</th>
+                    <th class="px-3 py-2 text-left font-semibold">Properties</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
                 @forelse($properties as $property)
                     <tr>
-                        <td class="px-3 py-3 font-medium">{{ $property->building_nick_name }}</td>
-                        <td class="px-3 py-3">{{ $property->building_name }}</td>
-                        <td class="px-3 py-3">{{ $property->units_count }}</td>
-                        <td class="px-3 py-3">{{ $property->unit_configuration->label() }}</td>
-                        <td class="px-3 py-3 text-right">
-                            <a href="{{ route('properties.show', $property) }}" class="font-medium text-brand-hover hover:underline">Open</a>
+                        <td class="px-3 py-3">
+                            <div class="font-medium text-slate-900">{{ $property->building_name }}</div>
+                            <div class="mt-0.5">
+                                <a href="{{ route('properties.show', $property) }}" class="text-xs font-medium text-brand-hover hover:underline">({{ $property->building_nick_name }})</a>
+                            </div>
                         </td>
+                        <td class="px-3 py-3 whitespace-pre-line">{{ $property->building_address ?: '—' }}</td>
+                        <td class="whitespace-nowrap px-3 py-3">{{ optional($property->created_at)->format('Y-m-d') ?: '—' }}</td>
+                        <td class="px-3 py-3">{{ $property->units_count }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="px-3 py-8 text-center text-slate-500">No properties yet.</td></tr>
+                    <tr><td colspan="4" class="px-3 py-8 text-center text-slate-500">No buildings yet.</td></tr>
                 @endforelse
             </tbody>
         </table>

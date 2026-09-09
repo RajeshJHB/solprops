@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Enums\LeaseEndReason;
-use App\Enums\UnitConfiguration;
 use Carbon\CarbonInterface;
 use Database\Factories\UnitFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -43,6 +42,7 @@ class Unit extends Model
         'lease_deactivated_on',
         'lease_end_reason',
         'unit_name',
+        'main_address',
         'unit_address',
         'unit_size',
         'bedrooms',
@@ -114,6 +114,17 @@ class Unit extends Model
     public function leases(): HasMany
     {
         return $this->hasMany(UnitLease::class);
+    }
+
+    public function currentLease(): ?UnitLease
+    {
+        if (! filled($this->unit_custom_id)) {
+            return null;
+        }
+
+        return $this->leases()
+            ->where('rental_id', $this->unit_custom_id)
+            ->first();
     }
 
     public static function isLeaseActive(
@@ -224,14 +235,45 @@ class Unit extends Model
 
     public function deletingWouldRemoveProperty(): bool
     {
-        $property = $this->property;
+        return false;
+    }
 
-        if (! $property) {
-            return false;
+    public function buildingNickName(): string
+    {
+        return $this->property?->building_nick_name ?: 'None';
+    }
+
+    public function buildingName(): string
+    {
+        return $this->property?->building_name ?: 'None';
+    }
+
+    public static function subAddressIsTaken(
+        int $workspaceId,
+        string $subAddress,
+        ?int $buildingId,
+        ?string $mainAddress,
+        ?int $ignoreUnitId = null,
+    ): bool {
+        $query = static::query()
+            ->where('property_manager_id', $workspaceId)
+            ->where('unit_address', $subAddress);
+
+        if ($ignoreUnitId) {
+            $query->whereKeyNot($ignoreUnitId);
         }
 
-        return $property->unit_configuration === UnitConfiguration::Single
-            || $property->units()->count() <= 1;
+        if ($buildingId) {
+            $query->where('property_id', $buildingId);
+        } else {
+            $query->whereNull('property_id');
+
+            if (filled($mainAddress)) {
+                $query->where('main_address', $mainAddress);
+            }
+        }
+
+        return $query->exists();
     }
 
     public function isBlankLease(): bool
@@ -260,7 +302,6 @@ class Unit extends Model
             'lease_deactivated_on' => null,
             'lease_end_reason' => null,
             'rental_active' => false,
-            'unit_custom_id' => null,
         ])->save();
     }
 
@@ -314,11 +355,11 @@ class Unit extends Model
             return 'Not set yet';
         }
 
-        return 'Rental ID '.$this->unit_custom_id;
+        return 'Lease ID '.$this->unit_custom_id;
     }
 
     /**
-     * Label for property-details lists: warn when an Active lease has no rental ID.
+     * Label for property-details lists: warn when an Active lease has no lease ID.
      */
     public function rentalIdDisplayLabel(?CarbonInterface $today = null): string
     {
@@ -327,7 +368,7 @@ class Unit extends Model
         }
 
         if ($this->currentLeaseStatus($today) === 'active') {
-            return 'Rental ID not set';
+            return 'Lease ID not set';
         }
 
         return '—';
@@ -359,10 +400,9 @@ class Unit extends Model
     }
 
     /**
-     * Sequential rental IDs are assigned when a lease becomes active and kept
+     * Sequential lease IDs are assigned when a lease becomes active and kept
      * after deactivation so inactive IDs remain available for billing.
-     * Starting a new lease or renewing still issues a new number.
-     * Legacy non-numeric IDs are replaced the next time an active lease is saved.
+     * Saving a lease can keep the current number or issue a new one.
      */
     public static function resolveRentalId(
         int $propertyManagerId,

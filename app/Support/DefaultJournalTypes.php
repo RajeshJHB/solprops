@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\JournalKind;
 use App\Models\JournalType;
 use App\Models\PropertyManager;
+use App\Models\UtilityProfile;
 use Illuminate\Support\Str;
 
 class DefaultJournalTypes
@@ -43,6 +44,10 @@ class DefaultJournalTypes
     public static function ensureFor(PropertyManager $workspace): void
     {
         foreach (self::names() as $kind => $names) {
+            if ($kind === JournalKind::Utility->value) {
+                continue;
+            }
+
             foreach ($names as $index => $name) {
                 JournalType::query()->firstOrCreate(
                     [
@@ -57,6 +62,25 @@ class DefaultJournalTypes
                     ],
                 );
             }
+        }
+    }
+
+    public static function ensureUtilitiesFor(UtilityProfile $profile): void
+    {
+        foreach (self::names()[JournalKind::Utility->value] as $index => $name) {
+            JournalType::query()->firstOrCreate(
+                [
+                    'property_manager_id' => $profile->property_manager_id,
+                    'utility_profile_id' => $profile->id,
+                    'kind' => JournalKind::Utility,
+                    'slug' => Str::slug($name),
+                ],
+                [
+                    'name' => $name,
+                    'sort_order' => $index,
+                    'is_default' => true,
+                ],
+            );
         }
     }
 }

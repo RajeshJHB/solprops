@@ -106,6 +106,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasRole(AppRole::PropertyManager->value);
     }
 
+    public function canConfigureUtilityTypes(): bool
+    {
+        return $this->isRoleManager() || $this->isPropertyManager();
+    }
+
     public function isLandlord(): bool
     {
         return $this->hasRole(AppRole::Landlord->value);

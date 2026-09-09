@@ -13,8 +13,7 @@ use Illuminate\Support\Facades\DB;
 class PropertyPlaceholderRental
 {
     /**
-     * Heal duplicate single-unit shells, then create missing rental IDs so
-     * buildings appear on rental-portfolio allocation.
+     * Heal leftover single-unit shells, then issue missing lease IDs on units.
      */
     public function backfillMissingRentals(): void
     {
@@ -25,59 +24,44 @@ class PropertyPlaceholderRental
             ->get()
             ->each(fn (Property $property) => $this->collapsePlaceholderUnits($property));
 
-        Property::query()
-            ->whereDoesntHave('unitLeases')
+        Unit::query()
             ->orderBy('id')
             ->get()
-            ->each(fn (Property $property) => $this->createFor($property));
+            ->each(function (Unit $unit): void {
+                if (! Unit::isSequentialRentalId($unit->unit_custom_id)) {
+                    $this->createForUnit($unit);
+                }
+            });
     }
 
     /**
-     * Create an inactive rental ID for a newly created building so it appears on
-     * rental-portfolio allocation. Optionally attach it to the creator's active portfolio.
-     * Single-unit buildings reuse the existing unit when one is already present.
+     * Claim a sequential lease ID and persist an inactive lease for a property.
      */
-    public function createFor(Property $property, ?ActiveRentalScope $scope = null): UnitLease
+    public function createForUnit(Unit $unit, ?ActiveRentalScope $scope = null): UnitLease
     {
         /** @var PropertyManager $workspace */
-        $workspace = $property->propertyManager()
+        $workspace = $unit->propertyManager()
             ->firstOrFail();
 
-        if ($property->unit_configuration === UnitConfiguration::Single) {
-            $this->collapsePlaceholderUnits($property);
-
-            $unit = $property->units()->orderBy('id')->first();
-
-            if ($unit) {
-                $lease = $this->ensureLeaseOnUnit($unit, $workspace);
-
-                if ($scope && ! $scope->isEmpty()) {
-                    $scope->attachUnitLease($lease);
-                }
-
-                return $lease;
-            }
-
-            $rentalId = (string) $workspace->claimNextRentalId();
-            $buildingLabel = $property->building_nick_name ?: $property->building_name;
-
-            $unit = Unit::query()->create([
-                'property_manager_id' => $workspace->id,
-                'property_id' => $property->id,
-                'landlord_id' => null,
-                'unit_name' => $buildingLabel,
-                'unit_custom_id' => $rentalId,
-                'rental_active' => false,
-                'month_to_month' => false,
-                'lease_deactivated' => false,
-            ]);
-
-            return $this->storeEmptyLease($workspace, $property, $rentalId, $unit->id, $scope);
+        if (! Unit::isSequentialRentalId($unit->unit_custom_id)) {
+            $unit->forceFill([
+                'unit_custom_id' => (string) $workspace->claimNextRentalId(),
+            ])->save();
+            $unit->refresh();
+        } else {
+            UnitLease::syncFromUnit($unit);
         }
 
-        $rentalId = (string) $workspace->claimNextRentalId();
+        $lease = UnitLease::query()
+            ->where('property_manager_id', $workspace->id)
+            ->where('rental_id', $unit->unit_custom_id)
+            ->firstOrFail();
 
-        return $this->storeEmptyLease($workspace, $property, $rentalId, null, $scope);
+        if ($scope && ! $scope->isEmpty()) {
+            $scope->attachUnitLease($lease);
+        }
+
+        return $lease;
     }
 
     /**
@@ -110,74 +94,6 @@ class PropertyPlaceholderRental
         });
 
         $property->unsetRelation('units');
-    }
-
-    private function ensureLeaseOnUnit(Unit $unit, PropertyManager $workspace): UnitLease
-    {
-        if (! Unit::isSequentialRentalId($unit->unit_custom_id)) {
-            $unit->forceFill([
-                'unit_custom_id' => (string) $workspace->claimNextRentalId(),
-            ])->save();
-            $unit->refresh();
-        }
-
-        $lease = UnitLease::query()
-            ->where('property_manager_id', $workspace->id)
-            ->where('rental_id', $unit->unit_custom_id)
-            ->first();
-
-        if ($lease) {
-            if ((int) $lease->unit_id !== (int) $unit->id) {
-                $lease->forceFill(['unit_id' => $unit->id])->save();
-            }
-
-            UnitLease::syncFromUnit($unit);
-
-            return $lease->fresh();
-        }
-
-        UnitLease::syncFromUnit($unit);
-
-        return UnitLease::query()
-            ->where('property_manager_id', $workspace->id)
-            ->where('rental_id', $unit->unit_custom_id)
-            ->firstOrFail();
-    }
-
-    private function storeEmptyLease(
-        PropertyManager $workspace,
-        Property $property,
-        string $rentalId,
-        ?int $unitId,
-        ?ActiveRentalScope $scope,
-    ): UnitLease {
-        $lease = UnitLease::query()->updateOrCreate(
-            [
-                'property_manager_id' => $workspace->id,
-                'rental_id' => $rentalId,
-            ],
-            [
-                'property_id' => $property->id,
-                'unit_id' => $unitId,
-                'landlord_id' => null,
-                'landlord_bank_account_id' => null,
-                'tenant_id' => null,
-                'rental_active' => false,
-                'lease_start_date' => null,
-                'lease_end_date' => null,
-                'month_to_month' => false,
-                'month_to_month_start_date' => null,
-                'lease_deactivated' => false,
-                'lease_deactivated_on' => null,
-                'lease_end_reason' => null,
-            ],
-        );
-
-        if ($scope && ! $scope->isEmpty()) {
-            $scope->attachUnitLease($lease);
-        }
-
-        return $lease;
     }
 
     private function mergePlaceholderInto(Unit $keeper, Unit $extra): void

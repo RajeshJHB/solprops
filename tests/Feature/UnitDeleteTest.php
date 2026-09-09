@@ -44,7 +44,7 @@ function unitDeleteManager(UnitConfiguration $configuration = UnitConfiguration:
     return [$user->fresh(['propertyManager', 'roles']), $workspace->fresh(), $property, $landlord, $tenant];
 }
 
-test('multi unit physical edit page has a delete unit control', function () {
+test('multi unit physical edit page has a delete property control', function () {
     [$user, $workspace, $property, $landlord] = unitDeleteManager();
     $unit = Unit::factory()->create([
         'property_manager_id' => $workspace->id,
@@ -59,11 +59,11 @@ test('multi unit physical edit page has a delete unit control', function () {
     $this->actingAs($user)
         ->get(route('properties.units.edit', [$property, $unit]))
         ->assertSuccessful()
-        ->assertSee('Delete unit')
-        ->assertSee('Related rental IDs will be kept with status Deleted Prop.');
+        ->assertSee('Delete property')
+        ->assertSee('Related lease IDs will be kept with status Deleted Prop.');
 });
 
-test('deleting one unit from a multi unit property keeps the property and marks rental ids deleted prop', function () {
+test('deleting one unit from a multi unit property keeps the property and marks lease ids deleted prop', function () {
     [$user, $workspace, $property, $landlord, $tenant] = unitDeleteManager();
     $keep = Unit::factory()->create([
         'property_manager_id' => $workspace->id,
@@ -94,7 +94,7 @@ test('deleting one unit from a multi unit property keeps the property and marks 
 
     $this->actingAs($user)
         ->delete(route('units.destroy', $remove))
-        ->assertRedirect(route('property-details.show', $property));
+        ->assertRedirect(route('property-details.index'));
 
     expect(Unit::query()->whereKey($remove->id)->exists())->toBeFalse()
         ->and(Unit::query()->whereKey($keep->id)->exists())->toBeTrue()
@@ -116,12 +116,12 @@ test('deleting one unit from a multi unit property keeps the property and marks 
         ->get(route('property-details.rental-ids', ['status' => 'deleted_prop']))
         ->assertSuccessful()
         ->assertSee('Deleted Prop')
-        ->assertSee('Rental ID 2')
+        ->assertSee('Lease ID 2')
         ->assertSee('DEL-1')
-        ->assertDontSee('Rental ID 1');
+        ->assertDontSee('Lease ID 1');
 });
 
-test('deleting the last unit of a multi unit property also deletes the property', function () {
+test('deleting the last property of a building keeps the building', function () {
     [$user, $workspace, $property, $landlord, $tenant] = unitDeleteManager();
     $unit = Unit::factory()->create([
         'property_manager_id' => $workspace->id,
@@ -140,9 +140,9 @@ test('deleting the last unit of a multi unit property also deletes the property'
 
     $this->actingAs($user)
         ->delete(route('units.destroy', $unit))
-        ->assertRedirect(route('properties.index'));
+        ->assertRedirect(route('property-details.index'));
 
-    expect(Property::query()->whereKey($property->id)->exists())->toBeFalse()
+    expect(Property::query()->whereKey($property->id)->exists())->toBeTrue()
         ->and(Unit::query()->whereKey($unit->id)->exists())->toBeFalse();
 
     $lease->refresh();
@@ -152,7 +152,7 @@ test('deleting the last unit of a multi unit property also deletes the property'
         ->and($lease->leaseStatusLabel())->toBe('Deleted Prop');
 });
 
-test('deleting a unit on a single unit property also deletes the property', function () {
+test('deleting a property keeps the building', function () {
     [$user, $workspace, $property, $landlord, $tenant] = unitDeleteManager(UnitConfiguration::Single);
     $unit = Unit::factory()->create([
         'property_manager_id' => $workspace->id,
@@ -172,19 +172,29 @@ test('deleting a unit on a single unit property also deletes the property', func
     $this->actingAs($user)
         ->get(route('properties.edit', $property))
         ->assertSuccessful()
-        ->assertSee('Delete unit')
-        ->assertSee('Delete this unit and the property?');
+        ->assertDontSee('Delete this unit and the property?');
+
+    $this->actingAs($user)
+        ->get(route('properties.units.edit', [$property, $unit]))
+        ->assertSuccessful()
+        ->assertSee('Delete property')
+        ->assertSee('The building will be kept.');
 
     $this->actingAs($user)
         ->get(route('units.edit', $unit))
         ->assertSuccessful()
-        ->assertSee('Delete unit');
+        ->assertDontSee('Delete property');
+
+    $this->actingAs($user)
+        ->get(route('units.edit', ['unit' => $unit, 'lease_mode' => 'edit']))
+        ->assertSuccessful()
+        ->assertDontSee('Delete property');
 
     $this->actingAs($user)
         ->delete(route('units.destroy', $unit))
-        ->assertRedirect(route('properties.index'));
+        ->assertRedirect(route('property-details.index'));
 
-    expect(Property::query()->whereKey($property->id)->exists())->toBeFalse()
+    expect(Property::query()->whereKey($property->id)->exists())->toBeTrue()
         ->and(Unit::query()->whereKey($unit->id)->exists())->toBeFalse();
 
     $lease->refresh();
@@ -194,7 +204,7 @@ test('deleting a unit on a single unit property also deletes the property', func
         ->and($workspace->fresh()->activeRentalCount())->toBe(0);
 });
 
-test('deleting a property keeps all related rental ids as deleted prop', function () {
+test('deleting a building keeps all related lease ids as deleted prop', function () {
     [$user, $workspace, $property, $landlord] = unitDeleteManager();
     $first = Unit::factory()->create([
         'property_manager_id' => $workspace->id,

@@ -10,6 +10,7 @@ use App\Models\PropertyManager;
 use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\Unit;
+use App\Models\UnitLease;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -42,7 +43,7 @@ function multiUnitManager(): array
     return [$user->fresh(['propertyManager', 'roles']), $portfolio->fresh(), $property, $landlord, $tenant];
 }
 
-test('multiple unit property details lists unit name rental id and lease status', function () {
+test('multiple unit property details lists unit name lease id and lease status', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = multiUnitManager();
 
     $unit = Unit::factory()->create([
@@ -63,14 +64,14 @@ test('multiple unit property details lists unit name rental id and lease status'
         ->get(route('property-details.show', $property))
         ->assertSuccessful()
         ->assertSee('Unit name')
-        ->assertSee('Rental ID')
+        ->assertSee('Lease ID')
         ->assertSee('Shop A')
-        ->assertSee('Rental ID 1')
+        ->assertSee('Lease ID 1')
         ->assertSee('Active')
         ->assertSee('Lease');
 });
 
-test('multiple units on one property get sequential rental ids', function () {
+test('multiple units on one property get sequential lease ids', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = multiUnitManager();
     $tenantB = Tenant::factory()->for($portfolio)->create();
 
@@ -105,7 +106,7 @@ test('multiple units on one property get sequential rental ids', function () {
             'month_to_month' => '1',
             'month_to_month_start_date' => '2026-07-01',
         ])
-        ->assertRedirect(route('property-details.show', $property))
+        ->assertRedirect(route('units.edit', $unitA))
         ->assertSessionHasNoErrors();
 
     $this->actingAs($user)
@@ -116,7 +117,7 @@ test('multiple units on one property get sequential rental ids', function () {
             'month_to_month' => '1',
             'month_to_month_start_date' => '2026-07-01',
         ])
-        ->assertRedirect(route('property-details.show', $property))
+        ->assertRedirect(route('units.edit', $unitB))
         ->assertSessionHasNoErrors();
 
     expect($unitA->fresh()->unit_custom_id)->toBe('1')
@@ -129,7 +130,7 @@ test('multiple units on one property get sequential rental ids', function () {
             'lease_deactivated_on' => '2026-07-31',
             'lease_end_reason' => LeaseEndReason::MonthToMonthEnded->value,
         ])
-        ->assertRedirect(route('property-details.show', $property));
+        ->assertRedirect(route('units.edit', $unitA));
 
     expect($unitA->fresh()->unit_custom_id)->toBe('1')
         ->and($unitA->fresh()->lease_deactivated)->toBeTrue()
@@ -144,13 +145,13 @@ test('multiple units on one property get sequential rental ids', function () {
             'month_to_month' => '1',
             'month_to_month_start_date' => '2026-07-01',
         ])
-        ->assertRedirect(route('property-details.show', $property));
+        ->assertRedirect(route('units.edit', $unitA));
 
     expect($unitA->fresh()->unit_custom_id)->toBe('3')
-        ->and($unitA->fresh()->rentalIdLabel())->toBe('Rental ID 3');
+        ->and($unitA->fresh()->rentalIdLabel())->toBe('Lease ID 3');
 });
 
-test('legacy non numeric rental ids are replaced with sequential numbers for active leases', function () {
+test('legacy non numeric lease ids are replaced with sequential numbers for active leases', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = multiUnitManager();
 
     $unit = Unit::factory()->create([
@@ -175,14 +176,14 @@ test('legacy non numeric rental ids are replaced with sequential numbers for act
             'month_to_month' => '1',
             'month_to_month_start_date' => '2026-07-01',
         ])
-        ->assertRedirect(route('property-details.show', $property))
+        ->assertRedirect(route('units.edit', $unit))
         ->assertSessionHasNoErrors();
 
     expect($unit->fresh()->unit_custom_id)->toBe('1')
-        ->and($unit->fresh()->rentalIdLabel())->toBe('Rental ID 1');
+        ->and($unit->fresh()->rentalIdLabel())->toBe('Lease ID 1');
 });
 
-test('sequential rental ids skip numbers already used in the portfolio', function () {
+test('sequential lease ids skip numbers already used in the portfolio', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = multiUnitManager();
 
     $taken = Unit::factory()->create([
@@ -218,13 +219,13 @@ test('sequential rental ids skip numbers already used in the portfolio', functio
             'month_to_month' => '1',
             'month_to_month_start_date' => '2026-07-01',
         ])
-        ->assertRedirect(route('property-details.show', $property))
+        ->assertRedirect(route('units.edit', $unit))
         ->assertSessionHasNoErrors();
 
     expect($unit->fresh()->unit_custom_id)->toBe('2');
 });
 
-test('multi unit property show lists each unit separately with its own edit link', function () {
+test('opening a building shows only the main address and an edit action', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = multiUnitManager();
 
     $unitA = Unit::factory()->create([
@@ -250,13 +251,13 @@ test('multi unit property show lists each unit separately with its own edit link
     $this->actingAs($user)
         ->get(route('properties.show', $property))
         ->assertSuccessful()
-        ->assertSee('Coffee Shop')
-        ->assertSee('Chop Stix')
-        ->assertSee('Add unit')
-        ->assertSee(route('properties.units.create', $property), false)
-        ->assertSee(route('properties.units.edit', [$property, $unitA]), false)
-        ->assertSee(route('properties.units.edit', [$property, $unitB]), false)
-        ->assertSee('Edit unit')
+        ->assertSee('Main address')
+        ->assertSee('Edit')
+        ->assertDontSee('Coffee Shop')
+        ->assertDontSee('Chop Stix')
+        ->assertDontSee('Add property')
+        ->assertDontSee(route('properties.units.create', $property), false)
+        ->assertDontSee(route('properties.units.edit', [$property, $unitA]), false)
         ->assertDontSee('>Lease</a>', false)
         ->assertDontSee(route('units.edit', $unitA), false);
 });
@@ -287,10 +288,18 @@ test('each unit on a multi unit property can be edited individually', function (
     $this->actingAs($user)
         ->get(route('properties.units.edit', [$property, $unitA]))
         ->assertSuccessful()
-        ->assertSee('Edit unit')
+        ->assertSee('Edit property')
         ->assertSee('Unit name')
-        ->assertSee('Unit address cannot be changed after the unit is created.')
-        ->assertDontSee('name="unit_address"', false);
+        ->assertSee('name="unit_address"', false)
+        ->assertDontSee('Sub address cannot be changed after the property is created.');
+
+    $this->actingAs($user)
+        ->put(route('properties.units.update', [$property, $unitA]), [
+            'unit_name' => 'Old A',
+            'unit_address' => 'Old address A',
+        ])
+        ->assertRedirect(route('properties.units.show', [$property, $unitA]))
+        ->assertSessionHasNoErrors();
 
     $this->actingAs($user)
         ->put(route('properties.units.update', [$property, $unitA]), [
@@ -305,12 +314,22 @@ test('each unit on a multi unit property can be edited individually', function (
             'parking_open' => 1,
             'description' => 'Retail',
         ])
-        ->assertRedirect(route('properties.show', $property))
+        ->assertRedirect(route('properties.units.show', [$property, $unitA]))
         ->assertSessionHasNoErrors();
 
     expect($unitA->fresh()->unit_name)->toBe('Shop Front')
-        ->and($unitA->fresh()->unit_address)->toBe('Old address A')
-        ->and($unitB->fresh()->unit_name)->toBe('Old B');
+        ->and($unitA->fresh()->unit_address)->toBe('12 High St')
+        ->and($unitB->fresh()->unit_name)->toBe('Old B')
+        ->and($unitB->fresh()->unit_address)->toBe('Old address B');
+
+    $this->actingAs($user)
+        ->from(route('properties.units.edit', [$property, $unitA]))
+        ->put(route('properties.units.update', [$property, $unitA]), [
+            'unit_name' => 'Shop Front',
+            'unit_address' => 'Old address B',
+        ])
+        ->assertRedirect(route('properties.units.edit', [$property, $unitA]))
+        ->assertSessionHasErrors('unit_address');
 });
 
 test('adding a unit from a property captures physical details without a lease', function () {
@@ -328,9 +347,9 @@ test('adding a unit from a property captures physical details without a lease', 
     $this->actingAs($user)
         ->get(route('properties.units.create', $property))
         ->assertSuccessful()
-        ->assertSee('Add unit')
-        ->assertSee('Physical unit details only')
-        ->assertSee('Unit address')
+        ->assertSee('Add property')
+        ->assertSee('Physical details only')
+        ->assertSee('Sub address')
         ->assertDontSee('Month to month')
         ->assertDontSee('Lease start');
 
@@ -346,7 +365,7 @@ test('adding a unit from a property captures physical details without a lease', 
             'parking_open' => 1,
             'description' => 'Fresh unit',
         ])
-        ->assertRedirect(route('properties.show', $property))
+        ->assertRedirect(route('property-details.index'))
         ->assertSessionHasNoErrors();
 
     $unit = $property->units()->where('unit_address', 'Unique address 22')->first();
@@ -356,7 +375,9 @@ test('adding a unit from a property captures physical details without a lease', 
         ->and($unit->landlord_id)->toBe($landlord->id)
         ->and($unit->tenant_id)->toBeNull()
         ->and($unit->rental_active)->toBeFalse()
-        ->and($unit->lease_start_date)->toBeNull();
+        ->and($unit->lease_start_date)->toBeNull()
+        ->and($unit->unit_custom_id)->not->toBeNull()
+        ->and(UnitLease::query()->where('unit_id', $unit->id)->exists())->toBeTrue();
 });
 
 test('unit address must be unique within the property', function () {
@@ -412,6 +433,24 @@ test('unit address uniqueness can be checked live while adding a unit', function
         ->getJson(route('properties.units.check-address', [
             'property' => $property,
             'unit_address' => 'Shop B',
+        ]))
+        ->assertSuccessful()
+        ->assertJson([
+            'available' => true,
+            'message' => 'Address is available.',
+        ]);
+
+    $this->actingAs($user)
+        ->get(route('properties.units.edit', [$property, $existing]))
+        ->assertSuccessful()
+        ->assertSee('name="unit_address"', false)
+        ->assertSee('data-ignore-unit-id="'.$existing->id.'"', false);
+
+    $this->actingAs($user)
+        ->getJson(route('properties.units.check-address', [
+            'property' => $property,
+            'unit_address' => 'Shop A',
+            'ignore_unit_id' => $existing->id,
         ]))
         ->assertSuccessful()
         ->assertJson([

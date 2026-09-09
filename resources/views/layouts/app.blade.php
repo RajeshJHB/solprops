@@ -48,7 +48,7 @@
                                     @if(Auth::user()->isRoleManager() || Auth::user()->active_rental_portfolio_id)
                                         <div class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Property Details</div>
                                         <a href="{{ route('property-details.index') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Properties</a>
-                                        <a href="{{ route('property-details.rental-ids') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Rental ID</a>
+                                        <a href="{{ route('property-details.rental-ids') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Lease ID</a>
                                     @endif
                                     <a href="{{ route('landlords.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Landlords</a>
                                     <a href="{{ route('tenants.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Tenants</a>
@@ -93,12 +93,6 @@
                                     >
                                         Credit types
                                     </a>
-                                    <a
-                                        href="{{ route('utility-types.index') }}"
-                                        class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft"
-                                    >
-                                        Utility types
-                                    </a>
                                 </div>
                             </div>
                         @endif
@@ -133,12 +127,21 @@
                                     <a href="{{ route('user-roles.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
                                         Assign Roles
                                     </a>
+                                @endif
+                                @if(Auth::user()->canConfigureUtilityTypes())
                                     <a href="{{ route('rental-portfolios.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
                                         Rental portfolios
                                     </a>
+                                    <a href="{{ route('utility-profiles.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
+                                        Utility profiles
+                                    </a>
+                                @endif
+                                @if(Auth::user()->isRoleManager())
                                     <a href="{{ route('licences.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
                                         Licences
                                     </a>
+                                @endif
+                                @if(Auth::user()->canConfigureUtilityTypes())
                                     <div class="my-1.5 border-t border-slate-100"></div>
                                 @endif
                                 <a href="{{ route('profile.show') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">

@@ -234,7 +234,7 @@ class ActiveRentalScope
     }
 
     /**
-     * Attach a lease to the active portfolio so newly created rental IDs stay visible.
+     * Attach a lease to the active portfolio so newly created lease IDs stay visible.
      */
     public function attachUnitLease(UnitLease $lease): void
     {

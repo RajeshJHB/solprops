@@ -36,12 +36,12 @@
             @endforelse
         </div>
 
-        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Rental IDs</h2>
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Lease IDs</h2>
         <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-slate-200 text-sm">
                 <thead class="bg-slate-50">
                     <tr>
-                        <th class="px-3 py-2 text-left font-semibold">Rental ID</th>
+                        <th class="px-3 py-2 text-left font-semibold">Lease ID</th>
                         <th class="px-3 py-2 text-left font-semibold">Workspace</th>
                         <th class="px-3 py-2 text-left font-semibold">Property</th>
                         <th class="px-3 py-2 text-left font-semibold">Unit</th>

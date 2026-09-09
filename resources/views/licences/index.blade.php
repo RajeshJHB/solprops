@@ -6,7 +6,7 @@
 <div class="rounded-lg border border-slate-200 bg-white p-6">
     <div class="mb-6">
         <h1 class="text-2xl font-bold text-slate-900">Property Manager licences</h1>
-        <p class="mt-1 text-sm text-slate-600">Manual licence assignment. Self-registered managers start on the 1 active rental ID tier.</p>
+        <p class="mt-1 text-sm text-slate-600">Manual licence assignment. Self-registered managers start on the 1 active lease ID tier.</p>
     </div>
 
     @if(session('success'))

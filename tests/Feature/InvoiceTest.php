@@ -2,18 +2,10 @@
 
 use App\Enums\AppRole;
 use App\Enums\JournalKind;
-use App\Enums\UnitConfiguration;
 use App\Enums\UtilityBilling;
 use App\Models\Invoice;
 use App\Models\JournalType;
-use App\Models\Landlord;
-use App\Models\Property;
-use App\Models\PropertyManager;
 use App\Models\Role;
-use App\Models\Tenant;
-use App\Models\Unit;
-use App\Models\UnitLease;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -27,49 +19,7 @@ beforeEach(function () {
     }
 });
 
-function invoiceManager(): User
-{
-    $user = User::factory()->create();
-    $user->roles()->attach(Role::query()->where('number', AppRole::PropertyManager->value)->first());
-    PropertyManager::factory()->for($user)->create();
-
-    return $user->fresh(['propertyManager', 'roles']);
-}
-
-function invoiceLeaseFor(User $user, string $rentalId, string $building, ?Tenant $tenant = null): UnitLease
-{
-    $workspace = $user->propertyManager;
-    $property = Property::factory()->for($workspace)->create([
-        'building_name' => $building,
-        'building_nick_name' => $building,
-        'building_address' => '90 Blairgowrie Drive',
-        'unit_configuration' => UnitConfiguration::Single,
-    ]);
-    $landlord = Landlord::factory()->for($workspace)->create();
-    $tenant ??= Tenant::factory()->for($workspace)->create([
-        'title' => null,
-        'name' => 'Ivy',
-        'middle_name' => null,
-        'surname' => 'Invoice',
-        'company_name' => null,
-        'company_registration_number' => null,
-        'tax_number' => null,
-    ]);
-    $unit = Unit::factory()->create([
-        'property_manager_id' => $workspace->id,
-        'property_id' => $property->id,
-        'landlord_id' => $landlord->id,
-        'tenant_id' => $tenant->id,
-        'unit_custom_id' => $rentalId,
-        'lease_start_date' => '2026-01-01',
-        'lease_end_date' => '2026-12-31',
-        'rental_active' => true,
-    ]);
-
-    return UnitLease::query()->where('unit_id', $unit->id)->firstOrFail();
-}
-
-test('finance invoice tab opens a create form for rental ids in the active portfolio', function () {
+test('finance invoice tab opens a create form for lease ids in the active portfolio', function () {
     $user = invoiceManager();
     $visible = invoiceLeaseFor($user, '21', 'River House');
     $hidden = invoiceLeaseFor($user, '22', 'Hidden House');
@@ -81,13 +31,13 @@ test('finance invoice tab opens a create form for rental ids in the active portf
         ->assertSee('Finance')
         ->assertSee('Invoice')
         ->assertSee('Create invoice')
-        ->assertSee('Rental ID 21')
+        ->assertSee('Lease ID 21')
         ->assertSee('River House')
-        ->assertDontSee('Rental ID 22')
+        ->assertDontSee('Lease ID 22')
         ->assertDontSee('Hidden House');
 });
 
-test('selecting a rental id shows tenant and the debit credit grid', function () {
+test('selecting a lease id shows tenant and the debit credit grid', function () {
     $user = invoiceManager();
     $lease = invoiceLeaseFor($user, '8', 'Cup Building');
     activateRentalPortfolioFor($user, [$lease]);
@@ -95,11 +45,12 @@ test('selecting a rental id shows tenant and the debit credit grid', function ()
     $html = $this->actingAs($user)
         ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
         ->assertSuccessful()
-        ->assertSee('Rental ID 8')
+        ->assertSee('Lease ID 8')
         ->assertSee('Cup Building')
         ->assertSee('Ivy Invoice')
         ->assertSee('Not saved')
         ->assertSee('Utility')
+        ->assertSee('Utility profile')
         ->assertSee('Debit / Credit')
         ->assertSee('Rent')
         ->assertSee('Payments')
@@ -183,6 +134,67 @@ test('a property manager can create an invoice with rent electricity and a payme
         ->assertSee('Sep 2026');
 });
 
+test('charged utility is debited to the invoice total', function () {
+    $user = invoiceManager();
+    $lease = invoiceLeaseFor($user, '9', 'Cedar');
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful();
+
+    $rent = JournalType::query()->where('slug', 'rent')->firstOrFail();
+    $payment = JournalType::query()->where('slug', 'payments')->firstOrFail();
+    $electricity = JournalType::query()->where('slug', 'electricity')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post(route('invoices.store'), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-28',
+            'invoice_month' => '2026-09',
+            'lines' => [
+                [
+                    'entry_date' => '2026-08-25',
+                    'journal_type_id' => $electricity->id,
+                    'utility_billing' => UtilityBilling::Prepaid->value,
+                    'previous_reading' => '27',
+                    'current_reading' => '28',
+                    'calculated_amount' => '1.00',
+                    'charged_amount' => '250.00',
+                ],
+                [
+                    'kind' => JournalKind::Debit->value,
+                    'entry_date' => '2026-09-01',
+                    'journal_type_id' => $rent->id,
+                    'amount' => '13000.00',
+                ],
+                [
+                    'kind' => JournalKind::Credit->value,
+                    'entry_date' => '2026-08-04',
+                    'journal_type_id' => $payment->id,
+                    'amount' => '7000.00',
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    $invoice = Invoice::query()->first();
+    $utility = $invoice->journalEntries->firstWhere('kind', JournalKind::Utility);
+
+    expect($invoice->amount)->toBe('6250.00')
+        ->and($invoice->charged_util)->toBe('250.00')
+        ->and($invoice->calculated_util)->toBe('1.00')
+        ->and($utility?->amount)->toBe('250.00');
+
+    $this->actingAs($user)
+        ->get(route('invoices.show', $invoice))
+        ->assertSuccessful()
+        ->assertSee('Electricity->PrePaid')
+        ->assertSee('R 250.00')
+        ->assertSee('Total Due')
+        ->assertSee('R 6,250.00');
+});
+
 test('the next invoice for a rental carries the previous total as the opening balance', function () {
     $user = invoiceManager();
     $lease = invoiceLeaseFor($user, '3', 'Oak');
@@ -230,7 +242,58 @@ test('the next invoice for a rental carries the previous total as the opening ba
         ->and($invoices[1]->number)->toBe(2);
 });
 
-test('a property manager cannot invoice a rental id outside the active portfolio', function () {
+test('the next invoice pre-fills previous readings from the last invoice current readings', function () {
+    $user = invoiceManager();
+    $lease = invoiceLeaseFor($user, '10', 'Poplar');
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $electricity = JournalType::query()->where('slug', 'electricity')->firstOrFail();
+    $water = JournalType::query()->where('slug', 'water')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post(route('invoices.store'), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-28',
+            'invoice_month' => '2026-08',
+            'lines' => [
+                [
+                    'kind' => 'utility',
+                    'entry_date' => '2026-08-25',
+                    'journal_type_id' => $electricity->id,
+                    'utility_billing' => UtilityBilling::Prepaid->value,
+                    'previous_reading' => '27',
+                    'current_reading' => '28',
+                    'charged_amount' => '0.00',
+                ],
+                [
+                    'kind' => 'utility',
+                    'entry_date' => '2026-08-25',
+                    'journal_type_id' => $water->id,
+                    'utility_billing' => UtilityBilling::Postpaid->value,
+                    'previous_reading' => '100',
+                    'current_reading' => '115.5',
+                    'charged_amount' => '0.00',
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    $html = $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful()
+        ->assertSee('data-slug="electricity" selected', false)
+        ->assertSee('data-slug="water" selected', false)
+        ->getContent();
+
+    expect($html)
+        ->toContain('name="lines[0][previous_reading]" value="28.00"')
+        ->toContain('name="lines[1][previous_reading]" value="115.50"')
+        ->toContain('name="lines[0][current_reading]" value=""')
+        ->toContain('"electricity":"28.00"')
+        ->toContain('"water":"115.50"');
+});
+
+test('a property manager cannot invoice a lease id outside the active portfolio', function () {
     $user = invoiceManager();
     $visible = invoiceLeaseFor($user, '1', 'Visible');
     $hidden = invoiceLeaseFor($user, '2', 'Other');
@@ -274,10 +337,12 @@ test('debit credit and utility types have separate pages', function () {
         ->assertSee('Payments')
         ->assertDontSee('Electricity');
 
+    $profile = $lease->utilityProfile;
+
     $this->actingAs($user)
-        ->get(route('utility-types.index'))
+        ->get(route('utility-profiles.show', $profile))
         ->assertSuccessful()
-        ->assertSee('Utility types')
+        ->assertSee('Capetown 2025')
         ->assertSee('Electricity')
         ->assertSee('Water')
         ->assertSee('Gas')
@@ -293,13 +358,183 @@ test('debit credit and utility types have separate pages', function () {
     $this->actingAs($user)
         ->post(route('journal-types.store'), [
             'kind' => JournalKind::Utility->value,
+            'utility_profile_id' => $profile->id,
             'name' => 'Refuse',
         ])
-        ->assertRedirect(route('utility-types.index'));
+        ->assertRedirect(route('utility-profiles.show', $profile));
 
     $this->actingAs($user)
         ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
         ->assertSuccessful()
         ->assertSee('Parking')
         ->assertSee('Refuse');
+});
+
+test('an old invoice can be viewed or opened for editing and saved', function () {
+    $user = invoiceManager();
+    $lease = invoiceLeaseFor($user, '11', 'Elm');
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful();
+
+    $rent = JournalType::query()->where('slug', 'rent')->firstOrFail();
+    $electricity = JournalType::query()->where('slug', 'electricity')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post(route('invoices.store'), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-28',
+            'invoice_month' => '2026-08',
+            'lines' => [
+                [
+                    'kind' => 'utility',
+                    'entry_date' => '2026-08-25',
+                    'journal_type_id' => $electricity->id,
+                    'utility_billing' => UtilityBilling::Prepaid->value,
+                    'previous_reading' => '27',
+                    'current_reading' => '28',
+                    'calculated_amount' => '1.00',
+                    'charged_amount' => '0.00',
+                ],
+                [
+                    'kind' => JournalKind::Debit->value,
+                    'entry_date' => '2026-08-01',
+                    'journal_type_id' => $rent->id,
+                    'amount' => '13000.00',
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    $invoice = Invoice::query()->first();
+
+    $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful()
+        ->assertSee('Pick old invoice')
+        ->assertSee('View')
+        ->assertSee('Edit')
+        ->assertSee('data-view-url="'.route('invoices.show', $invoice).'"', false)
+        ->assertSee('data-edit-url="'.route('invoices.edit', $invoice).'"', false);
+
+    $this->actingAs($user)
+        ->get(route('invoices.show', $invoice))
+        ->assertSuccessful()
+        ->assertSee('href="'.route('invoices.edit', $invoice).'"', false);
+
+    $html = $this->actingAs($user)
+        ->get(route('invoices.edit', $invoice))
+        ->assertSuccessful()
+        ->assertSee('Edit invoice')
+        ->assertSee('Editing')
+        ->assertSee((string) $invoice->number)
+        ->assertSee('data-slug="electricity" selected', false)
+        ->getContent();
+
+    expect($html)
+        ->toContain('name="lines[0][previous_reading]" value="27.00"')
+        ->toContain('name="lines[0][current_reading]" value="28.00"')
+        ->toContain('value="13000.00"');
+
+    $this->actingAs($user)
+        ->put(route('invoices.update', $invoice), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-28',
+            'invoice_month' => '2026-08',
+            'lines' => [
+                [
+                    'kind' => 'utility',
+                    'entry_date' => '2026-08-25',
+                    'journal_type_id' => $electricity->id,
+                    'utility_billing' => UtilityBilling::Prepaid->value,
+                    'previous_reading' => '27',
+                    'current_reading' => '29',
+                    'calculated_amount' => '2.00',
+                    'charged_amount' => '50.00',
+                ],
+                [
+                    'kind' => JournalKind::Debit->value,
+                    'entry_date' => '2026-08-01',
+                    'journal_type_id' => $rent->id,
+                    'amount' => '14000.00',
+                ],
+            ],
+        ])
+        ->assertRedirect(route('invoices.show', $invoice));
+
+    $invoice->refresh();
+
+    expect(Invoice::query()->count())->toBe(1)
+        ->and($invoice->number)->toBe(1)
+        ->and($invoice->amount)->toBe('14050.00')
+        ->and($invoice->charged_util)->toBe('50.00')
+        ->and($invoice->journalEntries)->toHaveCount(2)
+        ->and($invoice->journalEntries->firstWhere('kind', JournalKind::Debit)?->amount)->toBe('14000.00');
+});
+
+test('editing an earlier invoice updates later opening balances', function () {
+    $user = invoiceManager();
+    $lease = invoiceLeaseFor($user, '12', 'Ash');
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful();
+
+    $rent = JournalType::query()->where('slug', 'rent')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post(route('invoices.store'), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-01',
+            'invoice_month' => '2026-08',
+            'lines' => [[
+                'kind' => JournalKind::Debit->value,
+                'entry_date' => '2026-08-01',
+                'journal_type_id' => $rent->id,
+                'amount' => '7000.00',
+            ]],
+        ])
+        ->assertRedirect();
+
+    $this->actingAs($user)
+        ->post(route('invoices.store'), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-09-01',
+            'invoice_month' => '2026-09',
+            'lines' => [[
+                'kind' => JournalKind::Debit->value,
+                'entry_date' => '2026-09-01',
+                'journal_type_id' => $rent->id,
+                'amount' => '7000.00',
+            ]],
+        ])
+        ->assertRedirect();
+
+    $first = Invoice::query()->orderBy('number')->first();
+    $second = Invoice::query()->orderBy('number')->skip(1)->first();
+
+    expect($second->opening_balance)->toBe('7000.00')
+        ->and($second->amount)->toBe('14000.00');
+
+    $this->actingAs($user)
+        ->put(route('invoices.update', $first), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-01',
+            'invoice_month' => '2026-08',
+            'lines' => [[
+                'kind' => JournalKind::Debit->value,
+                'entry_date' => '2026-08-01',
+                'journal_type_id' => $rent->id,
+                'amount' => '8000.00',
+            ]],
+        ])
+        ->assertRedirect();
+
+    expect($first->fresh()->amount)->toBe('8000.00')
+        ->and($first->fresh()->number)->toBe(1)
+        ->and($second->fresh()->opening_balance)->toBe('8000.00')
+        ->and($second->fresh()->amount)->toBe('15000.00');
 });

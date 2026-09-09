@@ -88,6 +88,11 @@ class PropertyManager extends Model
         return $this->hasMany(JournalType::class);
     }
 
+    public function utilityProfiles(): HasMany
+    {
+        return $this->hasMany(UtilityProfile::class)->orderBy('name');
+    }
+
     public function journalEntries(): HasMany
     {
         return $this->hasMany(JournalEntry::class);

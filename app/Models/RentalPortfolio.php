@@ -47,7 +47,7 @@ class RentalPortfolio extends Model
     }
 
     /**
-     * When a unit gets a new rental ID, keep old memberships and add the new lease
+     * When a unit gets a new lease ID, keep old memberships and add the new lease
      * to every rental portfolio that already contains the previous lease.
      */
     public static function propagateSuccessorRentalId(

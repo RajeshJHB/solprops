@@ -6,13 +6,14 @@
 <tr data-line="utility">
     <td class="px-2 py-2">
         <input type="hidden" name="lines[{{ $index }}][kind]" value="{{ filled($selectedTypeId) ? 'utility' : '' }}" data-utility-kind>
+        <input type="hidden" name="lines[{{ $index }}][amount]" value="{{ $line['charged_amount'] ?? $line['amount'] ?? '' }}" data-utility-amount>
         <input type="date" name="lines[{{ $index }}][entry_date]" value="{{ $line['entry_date'] ?? '' }}" class="w-36 rounded border border-slate-300 bg-white px-2 py-1 text-sm">
     </td>
     <td class="px-2 py-2">
         <select name="lines[{{ $index }}][journal_type_id]" data-utility-type class="w-full rounded border border-slate-300 bg-white px-2 py-1 text-sm">
             <option value="">None</option>
             @foreach($utilityTypes as $type)
-                <option value="{{ $type->id }}" @selected($selectedTypeId === (string) $type->id)>{{ $type->name }}</option>
+                <option value="{{ $type->id }}" data-slug="{{ $type->slug }}" @selected($selectedTypeId === (string) $type->id)>{{ $type->name }}</option>
             @endforeach
         </select>
     </td>

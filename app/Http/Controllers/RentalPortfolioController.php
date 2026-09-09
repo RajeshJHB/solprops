@@ -247,7 +247,7 @@ class RentalPortfolioController extends Controller implements HasMiddleware
     }
 
     /**
-     * Backfill inactive rental IDs for buildings that were created without one,
+     * Backfill inactive lease IDs for buildings that were created without one,
      * and fold duplicate single-unit placeholder shells into the real unit.
      */
     private function ensurePlaceholderRentalsExist(): void

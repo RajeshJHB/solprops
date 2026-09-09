@@ -33,11 +33,11 @@
             <ul class="space-y-1 text-sm">
                 @forelse($tenant->units as $unit)
                     <li>
-                        <a href="{{ route('units.show', $unit) }}" class="text-brand-hover hover:underline">{{ $unit->displayName() }}</a>
+                        <a href="{{ route('units.edit', $unit) }}" class="text-brand-hover hover:underline">{{ $unit->displayName() }}</a>
                         @if($unit->unit_custom_id)
                             · {{ $unit->rentalIdLabel() }}
                         @endif
-                        · {{ $unit->property->building_nick_name }}
+                        · {{ $unit->buildingNickName() }}
                     </li>
                 @empty
                     <li class="text-slate-500">Not linked to a unit yet.</li>

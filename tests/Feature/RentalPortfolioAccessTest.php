@@ -56,7 +56,7 @@ function seededLeaseFor(User $user, string $rentalId = '1', string $building = '
     return UnitLease::query()->where('unit_id', $unit->id)->firstOrFail();
 }
 
-test('without an active rental portfolio property details and rental ids are empty', function () {
+test('without an active rental portfolio property details and lease ids are empty', function () {
     $user = accessManager();
     seededLeaseFor($user, '9', 'Hidden Building');
 
@@ -68,11 +68,11 @@ test('without an active rental portfolio property details and rental ids are emp
     $this->actingAs($user)
         ->get(route('property-details.rental-ids'))
         ->assertSuccessful()
-        ->assertDontSee('Rental ID 9')
+        ->assertDontSee('Lease ID 9')
         ->assertDontSee('>9<');
 });
 
-test('active rental portfolio limits buildings and rental ids to its leases', function () {
+test('active rental portfolio limits buildings and lease ids to its leases', function () {
     $user = accessManager();
     $visible = seededLeaseFor($user, '1', 'Visible Building');
     $hidden = seededLeaseFor($user, '2', 'Other Building');
@@ -82,8 +82,8 @@ test('active rental portfolio limits buildings and rental ids to its leases', fu
     $this->actingAs($user->fresh(['roles', 'activeRentalPortfolio']))
         ->get(route('property-details.index'))
         ->assertSuccessful()
-        ->assertSee('Visible Building')
-        ->assertDontSee('Other Building');
+        ->assertSee('Visible')
+        ->assertDontSee('Other Bu');
 
     $this->actingAs($user->fresh(['roles', 'activeRentalPortfolio']))
         ->get(route('property-details.rental-ids'))

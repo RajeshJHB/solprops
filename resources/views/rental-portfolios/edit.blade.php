@@ -10,7 +10,7 @@
 <div class="mx-auto max-w-5xl rounded-lg border border-slate-200 bg-white p-6">
     <div class="mb-6">
         <h1 class="text-2xl font-bold text-slate-900">Edit rental portfolio</h1>
-        <p class="mt-1 text-sm text-slate-600">Update the name, rental ID selection, or allocated user.</p>
+        <p class="mt-1 text-sm text-slate-600">Update the name, lease ID selection, or allocated user.</p>
     </div>
 
     <form method="POST" action="{{ route('rental-portfolios.update', $portfolio) }}" class="space-y-6">
@@ -49,13 +49,13 @@
         </div>
 
         <div>
-            <label class="mb-2 block text-sm font-medium">All rental IDs *</label>
+            <label class="mb-2 block text-sm font-medium">All Lease IDs *</label>
             <div class="max-h-[28rem] overflow-x-auto overflow-y-auto rounded-lg border border-slate-200">
                 <table class="min-w-full divide-y divide-slate-200 text-sm">
                     <thead class="sticky top-0 bg-slate-50">
                         <tr>
                             <th class="px-3 py-2 text-left font-semibold"></th>
-                            <th class="px-3 py-2 text-left font-semibold">Rental ID</th>
+                            <th class="px-3 py-2 text-left font-semibold">Lease ID</th>
                             <th class="px-3 py-2 text-left font-semibold">Workspace</th>
                             <th class="px-3 py-2 text-left font-semibold">Property</th>
                             <th class="px-3 py-2 text-left font-semibold">Unit</th>

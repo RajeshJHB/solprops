@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\UnitConfiguration;
 use App\Models\Property;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -35,8 +34,7 @@ class PropertyUpdateRequest extends FormRequest
                     ->where('property_manager_id', $portfolioId)
                     ->ignore($property->id),
             ],
-            'building_address' => ['nullable', 'string'],
-            'unit_configuration' => ['required', Rule::enum(UnitConfiguration::class)],
+            'building_address' => ['required', 'string'],
             'note' => ['nullable', 'string'],
             'units' => ['nullable', 'array'],
             'units.*.unit_name' => ['nullable', 'string', 'max:255'],
@@ -51,6 +49,15 @@ class PropertyUpdateRequest extends FormRequest
             'units.*.parking_open' => ['nullable', 'integer', 'min:0', 'max:50'],
             'units.*.description' => ['nullable', 'string'],
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'building_address' => $this->filled('building_address')
+                ? trim((string) $this->input('building_address'))
+                : null,
+        ]);
     }
 
     public function withValidator(Validator $validator): void
@@ -78,7 +85,6 @@ class PropertyUpdateRequest extends FormRequest
             'building_name',
             'building_nick_name',
             'building_address',
-            'unit_configuration',
             'note',
         ]);
     }

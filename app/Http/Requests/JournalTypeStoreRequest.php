@@ -11,7 +11,17 @@ class JournalTypeStoreRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isPropertyManager() ?? false;
+        $user = $this->user();
+
+        if (! $user?->isPropertyManager()) {
+            return false;
+        }
+
+        if ($this->input('kind') === JournalKind::Utility->value) {
+            return $user->canConfigureUtilityTypes();
+        }
+
+        return true;
     }
 
     /**
@@ -19,12 +29,20 @@ class JournalTypeStoreRequest extends FormRequest
      */
     public function rules(): array
     {
+        $workspaceId = $this->user()?->activeWorkspaceId();
+
         return [
             'kind' => ['required', Rule::in(array_map(
                 fn (JournalKind $kind): string => $kind->value,
                 JournalKind::listable(),
             ))],
             'name' => ['required', 'string', 'max:100'],
+            'utility_profile_id' => [
+                Rule::requiredIf($this->input('kind') === JournalKind::Utility->value),
+                'nullable',
+                'integer',
+                Rule::exists('utility_profiles', 'id')->where('property_manager_id', $workspaceId),
+            ],
         ];
     }
 }
