@@ -42,7 +42,7 @@
             </select>
         @endif
         <p class="mt-1 text-xs text-slate-500">
-            The building address is copied into Main address. Fill Sub address for this property.
+            The building address is copied into Main address. Fill Billing Ref for this property.
         </p>
         @error('property_id')
             <p class="mt-1 text-xs text-red-600">{{ $message }}</p>

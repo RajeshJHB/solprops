@@ -8,6 +8,7 @@ use App\Http\Middleware\EnsurePropertyManager;
 use App\Http\Requests\UnitLeaseUpdateRequest;
 use App\Models\JournalType;
 use App\Models\Landlord;
+use App\Models\Manager;
 use App\Models\PropertyManager;
 use App\Models\Tenant;
 use App\Models\Unit;
@@ -47,6 +48,7 @@ class UnitLeaseController extends Controller implements HasMiddleware
             'unit' => $formUnit,
             'property' => $unitLease->property ?? $formUnit->property,
             'landlords' => $workspace->landlords()->with('bankAccounts.bank')->orderBy('surname')->get(),
+            'managers' => $workspace->managers()->orderBy('name')->get(),
             'tenants' => $workspace->tenants()->orderBy('surname')->get(),
             'utilityProfiles' => $workspace->utilityProfiles()->orderBy('name')->get(),
             'defaultLines' => $unitLease->defaultLines,
@@ -86,6 +88,10 @@ class UnitLeaseController extends Controller implements HasMiddleware
             'lease_deactivated_on' => $deactivated ? $request->validated('lease_deactivated_on') : null,
             'lease_end_reason' => $deactivated ? $request->validated('lease_end_reason') : null,
         ];
+
+        if ($request->exists('manager_id')) {
+            $data['manager_id'] = $this->resolvedManagerId($workspace, $request->validated('manager_id'));
+        }
         $data['rental_active'] = Unit::isLeaseActive(
             $data['month_to_month'],
             $data['lease_start_date'] ?? null,
@@ -181,6 +187,18 @@ class UnitLeaseController extends Controller implements HasMiddleware
         $unit->loadMissing(['property', 'leaseDocuments']);
 
         return $lease->overlayOnto($unit);
+    }
+
+    private function resolvedManagerId(PropertyManager $workspace, mixed $managerId): ?int
+    {
+        if (! filled($managerId)) {
+            return null;
+        }
+
+        $manager = Manager::query()->findOrFail((int) $managerId);
+        $this->ensurePortfolioOwns($workspace, $manager->property_manager_id);
+
+        return $manager->id;
     }
 
     /**

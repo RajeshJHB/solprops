@@ -26,6 +26,7 @@ class UnitLease extends Model
         'unit_id',
         'rental_id',
         'landlord_id',
+        'manager_id',
         'landlord_bank_account_id',
         'tenant_id',
         'utility_profile_id',
@@ -80,6 +81,11 @@ class UnitLease extends Model
     public function landlord(): BelongsTo
     {
         return $this->belongsTo(Landlord::class);
+    }
+
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(Manager::class);
     }
 
     public function landlordBankAccount(): BelongsTo
@@ -222,6 +228,7 @@ class UnitLease extends Model
                 'property_id' => $unit->property_id,
                 'unit_id' => $unit->id,
                 'landlord_id' => $unit->landlord_id,
+                'manager_id' => $unit->manager_id,
                 'landlord_bank_account_id' => $unit->landlord_bank_account_id,
                 'tenant_id' => $unit->tenant_id,
                 'rental_active' => (bool) $unit->rental_active,
@@ -270,6 +277,33 @@ class UnitLease extends Model
         return 'Lease ID '.$this->rental_id;
     }
 
+    public function invoiceLeaseOptionLabel(): string
+    {
+        $parts = [];
+        $unitName = $this->unit?->unit_name ?: $this->archived_unit_name;
+
+        if (filled($unitName)) {
+            $parts[] = $unitName;
+        }
+
+        $billingRef = $this->unitAddress();
+
+        if (filled($billingRef) && $billingRef !== $unitName) {
+            $parts[] = $billingRef;
+        }
+
+        $propertyName = $this->propertyNickName();
+
+        if ($propertyName !== '—' && $propertyName !== $unitName && $propertyName !== $billingRef) {
+            $parts[] = $propertyName;
+        }
+
+        $parts[] = $this->tenant?->displayName() ?: 'Vacant';
+        $parts[] = $this->rentalIdLabel();
+
+        return implode(' · ', $parts);
+    }
+
     public function isCurrentOnUnit(): bool
     {
         $this->loadMissing('unit');
@@ -283,6 +317,7 @@ class UnitLease extends Model
     {
         $unit->forceFill([
             'landlord_id' => $this->landlord_id,
+            'manager_id' => $this->manager_id,
             'landlord_bank_account_id' => $this->landlord_bank_account_id,
             'tenant_id' => $this->tenant_id,
             'unit_custom_id' => $this->rental_id,
@@ -331,5 +366,20 @@ class UnitLease extends Model
     public function unitAddress(): ?string
     {
         return $this->unit?->unit_address ?: $this->archived_unit_address;
+    }
+
+    public function depositRef(): string
+    {
+        $billingRef = $this->unitAddress();
+
+        if (filled($billingRef)) {
+            return $billingRef;
+        }
+
+        if ($this->propertyNickName() !== '—') {
+            return $this->propertyNickName();
+        }
+
+        return $this->rentalIdLabel();
     }
 }

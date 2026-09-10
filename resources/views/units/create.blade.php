@@ -9,7 +9,7 @@
     </h1>
     <p class="mb-6 text-sm text-slate-600">
         {{ $property->building_name }} ({{ $property->building_nick_name }})
-        · Set unit name and address on the
+        · Set property name and billing ref on the
         <a href="{{ route('properties.edit', $property) }}" class="font-medium text-brand-hover hover:underline">building page</a>
         after saving.
     </p>

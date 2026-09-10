@@ -45,7 +45,7 @@
                 <tr>
                     <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Lease ID</th>
                     <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Property</th>
-                    <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Unit</th>
+                    <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Property Name</th>
                     <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Landlord</th>
                     <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Landlord bank</th>
                     <th class="whitespace-nowrap px-3 py-2 text-left font-semibold">Tenant</th>
@@ -82,7 +82,7 @@
                         </td>
                         <td class="px-3 py-3">
                             <div class="font-medium text-slate-900">{{ $lease->unitDisplayName() }}</div>
-                            <div class="text-xs text-slate-500">{{ $lease->unitAddress() ?: 'No address' }}</div>
+                            <div class="text-xs text-slate-500">{{ $lease->unitAddress() ?: 'No billing ref' }}</div>
                         </td>
                         <td class="px-3 py-3">{{ $lease->landlord?->displayName() ?: '—' }}</td>
                         <td class="px-3 py-3">{{ $lease->landlordBankAccount?->label() ?: '—' }}</td>

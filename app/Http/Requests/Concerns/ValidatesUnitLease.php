@@ -148,7 +148,7 @@ trait ValidatesUnitLease
             if ($active && ! filled($unitAddress)) {
                 $validator->errors()->add(
                     'unit_address',
-                    'A unit address is required when the lease is active. Set it on the property page first.'
+                    'A billing ref is required when the lease is active. Set it on the property page first.'
                 );
             }
 

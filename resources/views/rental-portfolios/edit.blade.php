@@ -56,9 +56,8 @@
                         <tr>
                             <th class="px-3 py-2 text-left font-semibold"></th>
                             <th class="px-3 py-2 text-left font-semibold">Lease ID</th>
-                            <th class="px-3 py-2 text-left font-semibold">Workspace</th>
                             <th class="px-3 py-2 text-left font-semibold">Property</th>
-                            <th class="px-3 py-2 text-left font-semibold">Unit</th>
+                            <th class="px-3 py-2 text-left font-semibold">Property Name</th>
                             <th class="px-3 py-2 text-left font-semibold">Status</th>
                         </tr>
                     </thead>
@@ -74,7 +73,6 @@
                                     >
                                 </td>
                                 <td class="whitespace-nowrap px-3 py-2 font-mono font-medium">{{ $lease->rentalIdLabel() }}</td>
-                                <td class="px-3 py-2">{{ $lease->propertyManager?->nickname ?: '—' }}</td>
                                 <td class="px-3 py-2">{{ $lease->propertyNickName() }}</td>
                                 <td class="px-3 py-2">{{ $lease->unitDisplayName() }}</td>
                                 <td class="px-3 py-2">{{ $lease->leaseStatusLabel() }}</td>

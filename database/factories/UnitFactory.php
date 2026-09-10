@@ -22,6 +22,7 @@ class UnitFactory extends Factory
             'property_manager_id' => PropertyManager::factory(),
             'property_id' => Property::factory(),
             'landlord_id' => Landlord::factory(),
+            'manager_id' => null,
             'landlord_bank_account_id' => null,
             'tenant_id' => null,
             'unit_custom_id' => null,

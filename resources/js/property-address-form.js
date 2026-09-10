@@ -90,7 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (saveButton) {
             // Only block Save for a known duplicate. Disabling during "pending"
-            // drops the first click: leaving the sub address field blurs, starts
+            // drops the first click: leaving the billing ref field blurs, starts
             // a check, and disables the button before the click registers.
             saveButton.disabled = addressAvailable === false;
         }
@@ -117,7 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        setStatus('Checking address…', 'pending');
+        setStatus('Checking billing ref…', 'pending');
 
         try {
             const url = new URL(checkUrl, window.location.origin);
@@ -148,7 +148,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             if (!response.ok) {
-                setStatus('Could not check address right now. You can still try saving.', 'idle');
+                setStatus('Could not check billing ref right now. You can still try saving.', 'idle');
                 return;
             }
 
@@ -159,7 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             setStatus(
-                data.message || (data.available ? 'Address is available.' : 'This address is already used.'),
+                data.message || (data.available ? 'Billing ref is available.' : 'This billing ref is already used.'),
                 data.available ? 'success' : 'error',
             );
         } catch {
@@ -202,7 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (addressAvailable === false) {
             event.preventDefault();
             setStatus(
-                uniquenessHint().replace('Must be unique', 'This sub address is already used'),
+                uniquenessHint().replace('Must be unique', 'This billing ref is already used'),
                 'error',
             );
         }

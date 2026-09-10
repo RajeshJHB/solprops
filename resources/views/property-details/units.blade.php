@@ -32,8 +32,8 @@
         <table class="min-w-full divide-y divide-slate-200 text-sm">
             <thead class="bg-slate-50">
                 <tr>
-                    <th class="px-3 py-2 text-left font-semibold">Unit name</th>
-                    <th class="px-3 py-2 text-left font-semibold">Address</th>
+                    <th class="px-3 py-2 text-left font-semibold">Property Name</th>
+                    <th class="px-3 py-2 text-left font-semibold">Billing Ref</th>
                     <th class="px-3 py-2 text-left font-semibold">Lease ID</th>
                     <th class="px-3 py-2 text-left font-semibold">Landlord</th>
                     <th class="px-3 py-2 text-left font-semibold">Tenant</th>

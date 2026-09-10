@@ -18,7 +18,7 @@
         </select>
     </td>
     <td class="px-2 py-2">
-        <select name="lines[{{ $index }}][utility_billing]" class="w-full rounded border border-slate-300 bg-white px-2 py-1 text-sm">
+        <select name="lines[{{ $index }}][utility_billing]" data-utility-billing class="w-full rounded border border-slate-300 bg-white px-2 py-1 text-sm">
             <option value="">—</option>
             @foreach(\App\Enums\UtilityBilling::cases() as $billing)
                 <option value="{{ $billing->value }}" @selected(($line['utility_billing'] ?? '') === $billing->value)>{{ $billing->label() }}</option>

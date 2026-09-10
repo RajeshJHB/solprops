@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\PersonTitle;
+use App\Http\Requests\Concerns\ValidatesLandlordTax;
 use App\Models\Landlord;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -10,6 +11,8 @@ use Illuminate\Validation\Rule;
 
 class LandlordUpdateRequest extends FormRequest
 {
+    use ValidatesLandlordTax;
+
     public function authorize(): bool
     {
         return $this->user()?->isPropertyManager() ?? false;
@@ -41,9 +44,14 @@ class LandlordUpdateRequest extends FormRequest
             'telephone' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255'],
             'company_registration_number' => ['nullable', 'string', 'max:100'],
-            'vat_number' => ['nullable', 'string', 'max:100'],
             'postal_address' => ['nullable', 'string'],
             'physical_address' => ['nullable', 'string'],
+            ...$this->taxRules(),
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        $this->prepareTaxForValidation();
     }
 }

@@ -178,18 +178,13 @@
                                 </button>
                             </th>
                             <th class="px-3 py-2 text-left font-semibold">
-                                <button type="button" class="inline-flex items-center gap-1 hover:text-slate-900" data-sort-key="workspace" data-sort-type="text">
-                                    Workspace <span class="sort-indicator text-xs text-slate-400"></span>
-                                </button>
-                            </th>
-                            <th class="px-3 py-2 text-left font-semibold">
                                 <button type="button" class="inline-flex items-center gap-1 hover:text-slate-900" data-sort-key="property" data-sort-type="text">
                                     Property <span class="sort-indicator text-xs text-slate-400"></span>
                                 </button>
                             </th>
                             <th class="px-3 py-2 text-left font-semibold">
                                 <button type="button" class="inline-flex items-center gap-1 hover:text-slate-900" data-sort-key="unit" data-sort-type="text">
-                                    Unit <span class="sort-indicator text-xs text-slate-400"></span>
+                                    Property Name <span class="sort-indicator text-xs text-slate-400"></span>
                                 </button>
                             </th>
                             <th class="px-3 py-2 text-left font-semibold">
@@ -209,7 +204,6 @@
                             <tr
                                 class="hover:bg-slate-50"
                                 data-rental_id="{{ $lease->rental_id }}"
-                                data-workspace="{{ $lease->propertyManager?->nickname ?: '' }}"
                                 data-property="{{ $lease->propertyNickName() }}"
                                 data-unit="{{ $lease->unitDisplayName() }}"
                                 data-tenant="{{ $lease->tenant?->displayName() ?: 'Vacant' }}"
@@ -225,7 +219,6 @@
                                     >
                                 </td>
                                 <td class="whitespace-nowrap px-3 py-2 font-mono font-medium">{{ $lease->rentalIdLabel() }}</td>
-                                <td class="px-3 py-2">{{ $lease->propertyManager?->nickname ?: '—' }}</td>
                                 <td class="px-3 py-2">{{ $lease->propertyNickName() }}</td>
                                 <td class="px-3 py-2">{{ $lease->unitDisplayName() }}</td>
                                 <td class="px-3 py-2">{{ $lease->tenant?->displayName() ?: 'Vacant' }}</td>
@@ -233,7 +226,7 @@
                             </tr>
                         @empty
                             <tr data-empty-row="1">
-                                <td colspan="7" class="px-3 py-8 text-center text-slate-500">No lease IDs yet.</td>
+                                <td colspan="6" class="px-3 py-8 text-center text-slate-500">No lease IDs yet.</td>
                             </tr>
                         @endforelse
                     </tbody>

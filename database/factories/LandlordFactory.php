@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\PersonTitle;
+use App\Enums\TaxInclusion;
 use App\Models\Landlord;
 use App\Models\PropertyManager;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -30,8 +31,23 @@ class LandlordFactory extends Factory
             'email' => fake()->optional()->safeEmail(),
             'company_registration_number' => fake()->optional()->numerify('########/##'),
             'vat_number' => fake()->optional()->numerify('4########'),
+            'charge_tax' => false,
+            'tax_type' => null,
+            'tax_percentage' => null,
+            'tax_inclusion' => null,
             'postal_address' => fake()->optional()->address(),
             'physical_address' => fake()->optional()->address(),
         ];
+    }
+
+    public function chargingTax(): static
+    {
+        return $this->state(fn (): array => [
+            'charge_tax' => true,
+            'vat_number' => fake()->numerify('4########'),
+            'tax_type' => 'VAT',
+            'tax_percentage' => '15.00',
+            'tax_inclusion' => TaxInclusion::Excluded,
+        ]);
     }
 }

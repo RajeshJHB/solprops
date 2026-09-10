@@ -2,10 +2,13 @@
 
 use App\Enums\AppRole;
 use App\Enums\JournalKind;
+use App\Enums\TaxInclusion;
 use App\Enums\UtilityBilling;
 use App\Models\Invoice;
 use App\Models\JournalType;
+use App\Models\Manager;
 use App\Models\Role;
+use App\Models\UnitLease;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -37,6 +40,21 @@ test('finance invoice tab opens a create form for lease ids in the active portfo
         ->assertDontSee('Hidden House');
 });
 
+test('the invoice lease picker puts the unit name first in the lease id option', function () {
+    $user = invoiceManager();
+    $lease = invoiceLeaseFor($user, '21', 'River House');
+    $lease->unit()->update([
+        'unit_name' => 'Shop A',
+        'unit_address' => 'CHU1A',
+    ]);
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $this->actingAs($user)
+        ->get(route('invoices.create'))
+        ->assertSuccessful()
+        ->assertSee('Shop A · CHU1A · River House · Ivy Invoice · Lease ID 21', false);
+});
+
 test('selecting a lease id shows tenant and the debit credit grid', function () {
     $user = invoiceManager();
     $lease = invoiceLeaseFor($user, '8', 'Cup Building');
@@ -51,6 +69,7 @@ test('selecting a lease id shows tenant and the debit credit grid', function () 
         ->assertSee('Not saved')
         ->assertSee('Utility')
         ->assertSee('Utility profile')
+        ->assertSee('Landlord')
         ->assertSee('Debit / Credit')
         ->assertSee('Rent')
         ->assertSee('Payments')
@@ -60,6 +79,38 @@ test('selecting a lease id shows tenant and the debit credit grid', function () 
 
     expect(substr_count($html, 'data-line="utility"'))->toBe(3)
         ->and(substr_count($html, 'data-line="journal"'))->toBe(4);
+});
+
+test('the invoice form shows landlord details next to the utility profile', function () {
+    $user = invoiceManager();
+    $lease = invoiceLeaseFor($user, '33', 'Elm');
+    $lease->landlord->forceFill([
+        'title' => null,
+        'first_name' => 'Pat',
+        'middle_name' => null,
+        'surname' => 'Owner',
+        'company_name' => 'Owner Holdings',
+        'charge_tax' => true,
+        'vat_number' => '4123456789',
+        'tax_type' => 'VAT',
+        'tax_percentage' => '15.00',
+        'tax_inclusion' => TaxInclusion::Excluded,
+    ])->save();
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful()
+        ->assertSee('Utility profile')
+        ->assertSee('Landlord')
+        ->assertSee('Pat Owner')
+        ->assertSee('Owner Holdings')
+        ->assertSee('Charge Tax')
+        ->assertSee('Yes')
+        ->assertSee('4123456789')
+        ->assertSee('VAT')
+        ->assertSee('15.00%')
+        ->assertSee('Excluded from amounts');
 });
 
 test('a property manager can create an invoice with rent electricity and a payment', function () {
@@ -128,10 +179,102 @@ test('a property manager can create an invoice with rent electricity and a payme
         ->assertSee('Electricity->PrePaid')
         ->assertSee('Rent')
         ->assertSee('Payments')
-        ->assertSee('-R 7,000.00')
+        ->assertSee('-R 7000.00')
         ->assertSee('Total Due')
-        ->assertSee('R 6,000.00')
-        ->assertSee('Sep 2026');
+        ->assertSee('R 6000.00')
+        ->assertSee('Sep 2026')
+        ->assertSee('Banking Details')
+        ->assertSee('All amounts are due and payable on the first day of each month');
+});
+
+test('the invoice top line uses the lease manager name instead of the workspace nickname', function () {
+    $user = invoiceManager();
+    $workspace = $user->propertyManager;
+    $workspace->forceFill([
+        'display_name' => 'Rajesh_b',
+        'nickname' => 'Rajesh_b',
+    ])->save();
+    $lease = invoiceLeaseFor($user, '7', 'Maple');
+    $manager = Manager::factory()->for($workspace)->create([
+        'name' => 'Harbour Management',
+        'address' => '1 Quay Street',
+        'telephone' => '021 000 1111',
+    ]);
+    $lease->forceFill(['manager_id' => $manager->id])->save();
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful();
+
+    $rent = JournalType::query()->where('slug', 'rent')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post(route('invoices.store'), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-28',
+            'invoice_month' => '2026-09',
+            'lines' => [
+                [
+                    'kind' => JournalKind::Debit->value,
+                    'entry_date' => '2026-09-01',
+                    'journal_type_id' => $rent->id,
+                    'amount' => '1000.00',
+                ],
+            ],
+        ]);
+
+    $invoice = Invoice::query()->first();
+
+    expect($invoice)->not->toBeNull()
+        ->and($invoice->header()['issuer'])->toBe('Harbour Management');
+
+    $this->actingAs($user)
+        ->get(route('invoices.show', $invoice))
+        ->assertSuccessful()
+        ->assertSee('Harbour Management')
+        ->assertDontSee('1 Quay Street')
+        ->assertDontSee('Tel: 021 000 1111')
+        ->assertDontSee('021 000 1111')
+        ->assertDontSee('Rajesh_b');
+});
+
+test('the invoice deposit ref uses the billing ref', function () {
+    $user = invoiceManager();
+    $lease = invoiceLeaseFor($user, '15', 'Willow');
+    $lease->unit()->update(['unit_address' => 'CHU1A']);
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful();
+
+    $rent = JournalType::query()->where('slug', 'rent')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post(route('invoices.store'), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-28',
+            'invoice_month' => '2026-09',
+            'lines' => [[
+                'kind' => JournalKind::Debit->value,
+                'entry_date' => '2026-09-01',
+                'journal_type_id' => $rent->id,
+                'amount' => '1000.00',
+            ]],
+        ]);
+
+    $invoice = Invoice::query()->first();
+
+    expect($invoice)->not->toBeNull()
+        ->and($invoice->header()['deposit_ref'])->toBe('CHU1A');
+
+    $this->actingAs($user)
+        ->get(route('invoices.show', $invoice))
+        ->assertSuccessful()
+        ->assertSee('Property Name:')
+        ->assertSee('Deposit Ref:')
+        ->assertSee('CHU1A');
 });
 
 test('charged utility is debited to the invoice total', function () {
@@ -156,7 +299,7 @@ test('charged utility is debited to the invoice total', function () {
                 [
                     'entry_date' => '2026-08-25',
                     'journal_type_id' => $electricity->id,
-                    'utility_billing' => UtilityBilling::Prepaid->value,
+                    'utility_billing' => UtilityBilling::Postpaid->value,
                     'previous_reading' => '27',
                     'current_reading' => '28',
                     'calculated_amount' => '1.00',
@@ -189,10 +332,48 @@ test('charged utility is debited to the invoice total', function () {
     $this->actingAs($user)
         ->get(route('invoices.show', $invoice))
         ->assertSuccessful()
-        ->assertSee('Electricity->PrePaid')
+        ->assertSee('Electricity->PostPaid')
         ->assertSee('R 250.00')
         ->assertSee('Total Due')
-        ->assertSee('R 6,250.00');
+        ->assertSee('R 6250.00');
+});
+
+test('prepaid utility stores a zero charged amount', function () {
+    $user = invoiceManager();
+    $lease = invoiceLeaseFor($user, '19', 'Beech');
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful();
+
+    $electricity = JournalType::query()->where('slug', 'electricity')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post(route('invoices.store'), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-28',
+            'invoice_month' => '2026-09',
+            'lines' => [[
+                'kind' => 'utility',
+                'entry_date' => '2026-08-25',
+                'journal_type_id' => $electricity->id,
+                'utility_billing' => UtilityBilling::Prepaid->value,
+                'previous_reading' => '27',
+                'current_reading' => '28',
+                'calculated_amount' => '85.50',
+                'charged_amount' => '85.50',
+            ]],
+        ])
+        ->assertRedirect();
+
+    $invoice = Invoice::query()->first();
+    $utility = $invoice->journalEntries->firstWhere('kind', JournalKind::Utility);
+
+    expect($invoice->calculated_util)->toBe('85.50')
+        ->and($invoice->charged_util)->toBe('0.00')
+        ->and($invoice->amount)->toBe('0.00')
+        ->and($utility?->amount)->toBe('0.00');
 });
 
 test('the next invoice for a rental carries the previous total as the opening balance', function () {
@@ -448,7 +629,7 @@ test('an old invoice can be viewed or opened for editing and saved', function ()
                     'kind' => 'utility',
                     'entry_date' => '2026-08-25',
                     'journal_type_id' => $electricity->id,
-                    'utility_billing' => UtilityBilling::Prepaid->value,
+                    'utility_billing' => UtilityBilling::Postpaid->value,
                     'previous_reading' => '27',
                     'current_reading' => '29',
                     'calculated_amount' => '2.00',
@@ -538,3 +719,130 @@ test('editing an earlier invoice updates later opening balances', function () {
         ->and($second->fresh()->opening_balance)->toBe('8000.00')
         ->and($second->fresh()->amount)->toBe('15000.00');
 });
+
+test('excluded tax is added below a subtotal on the invoice', function () {
+    $user = invoiceManager();
+    $lease = invoiceLeaseFor($user, '31', 'Oak');
+    chargeInvoiceLandlordTax($lease, TaxInclusion::Excluded);
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful();
+
+    $rent = JournalType::query()->where('slug', 'rent')->firstOrFail();
+    $payment = JournalType::query()->where('slug', 'payments')->firstOrFail();
+    $electricity = JournalType::query()->where('slug', 'electricity')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post(route('invoices.store'), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-28',
+            'invoice_month' => '2026-09',
+            'lines' => [
+                [
+                    'kind' => JournalKind::Debit->value,
+                    'entry_date' => '2026-09-01',
+                    'journal_type_id' => $rent->id,
+                    'amount' => '10000.00',
+                ],
+                [
+                    'kind' => 'utility',
+                    'entry_date' => '2026-08-25',
+                    'journal_type_id' => $electricity->id,
+                    'utility_billing' => UtilityBilling::Postpaid->value,
+                    'previous_reading' => '10',
+                    'current_reading' => '20',
+                    'calculated_amount' => '200.00',
+                    'charged_amount' => '200.00',
+                ],
+                [
+                    'kind' => JournalKind::Credit->value,
+                    'entry_date' => '2026-08-04',
+                    'journal_type_id' => $payment->id,
+                    'amount' => '5000.00',
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    $invoice = Invoice::query()->first();
+
+    expect($invoice->amount)->toBe('6730.00')
+        ->and($invoice->taxBreakdown()->taxAmount)->toBe(1530.0)
+        ->and($invoice->taxBreakdown()->lineLabel())->toBe('VAT @ 15%');
+
+    $this->actingAs($user)
+        ->get(route('invoices.show', $invoice))
+        ->assertSuccessful()
+        ->assertSee('Subtotal')
+        ->assertSee('R 5200.00')
+        ->assertSee('VAT @ 15%')
+        ->assertSee('R 1530.00')
+        ->assertSee('Total Due')
+        ->assertSee('R 6730.00')
+        ->assertDontSee('VAT @ 15% included');
+});
+
+test('included tax is extracted so the invoice shows exclusive subtotal plus tax', function () {
+    $user = invoiceManager();
+    $lease = invoiceLeaseFor($user, '32', 'Pine');
+    chargeInvoiceLandlordTax($lease, TaxInclusion::Included);
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful();
+
+    $rent = JournalType::query()->where('slug', 'rent')->firstOrFail();
+    $payment = JournalType::query()->where('slug', 'payments')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post(route('invoices.store'), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-28',
+            'invoice_month' => '2026-09',
+            'lines' => [
+                [
+                    'kind' => JournalKind::Debit->value,
+                    'entry_date' => '2026-09-01',
+                    'journal_type_id' => $rent->id,
+                    'amount' => '11500.00',
+                ],
+                [
+                    'kind' => JournalKind::Credit->value,
+                    'entry_date' => '2026-08-04',
+                    'journal_type_id' => $payment->id,
+                    'amount' => '1500.00',
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    $invoice = Invoice::query()->first();
+
+    expect($invoice->amount)->toBe('10000.00')
+        ->and($invoice->taxBreakdown()->taxAmount)->toBe(1500.0)
+        ->and($invoice->taxBreakdown()->lineLabel())->toBe('VAT @ 15% included');
+
+    $this->actingAs($user)
+        ->get(route('invoices.show', $invoice))
+        ->assertSuccessful()
+        ->assertSee('Subtotal')
+        ->assertSee('R 8500.00')
+        ->assertSee('VAT @ 15% included')
+        ->assertSee('R 1500.00')
+        ->assertSee('Total Due')
+        ->assertSee('R 10000.00');
+});
+
+function chargeInvoiceLandlordTax(UnitLease $lease, TaxInclusion $inclusion): void
+{
+    $lease->landlord->forceFill([
+        'charge_tax' => true,
+        'vat_number' => '4123456789',
+        'tax_type' => 'VAT',
+        'tax_percentage' => '15.00',
+        'tax_inclusion' => $inclusion,
+    ])->save();
+}

@@ -51,6 +51,17 @@ class PropertyUpdateRequest extends FormRequest
         ];
     }
 
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'units.*.unit_name' => 'property name',
+            'units.*.unit_size' => 'property size',
+        ];
+    }
+
     protected function prepareForValidation(): void
     {
         $this->merge([

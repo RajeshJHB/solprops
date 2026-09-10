@@ -131,7 +131,7 @@ test('fixed term lease is active only when today is within the dates', function 
     Carbon::setTestNow();
 });
 
-test('active lease requires tenant and unit address', function () {
+test('active lease requires tenant and billing ref', function () {
     [$user, $portfolio, $property, $landlord] = leaseManager();
 
     $this->actingAs($user)

@@ -12,3 +12,33 @@
     --color-brand-hover: #06b6d4;
     --color-brand-soft: #ecfeff;
 }
+
+.invoice-sheet {
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+.invoice-sheet table {
+    border-color: #000;
+}
+
+.invoice-billing .invoice-fill {
+    height: 8.5rem;
+}
+
+@media print {
+    @page {
+        size: letter;
+        margin: 0.6in;
+    }
+
+    body {
+        background: #fff;
+    }
+
+    .invoice-sheet {
+        width: 6.8in;
+        height: auto;
+        min-height: 0;
+        margin: 0 auto;
+    }
+}

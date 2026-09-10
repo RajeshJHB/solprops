@@ -105,6 +105,7 @@ function leaseScreenSavePayload(Unit $unit, array $overrides = []): array
     return array_merge([
         'property_id' => $unit->property_id,
         'landlord_id' => $unit->landlord_id,
+        'manager_id' => $unit->manager_id,
         'tenant_id' => $unit->tenant_id,
         'editing' => '1',
         'rental_id_action' => 'keep',

@@ -40,7 +40,7 @@
                     <tr>
                         <th class="px-3 py-2 text-left font-semibold">{!! $sortLink('building', 'Building') !!}</th>
                         <th class="px-3 py-2 text-left font-semibold">{!! $sortLink('address', 'Main address') !!}</th>
-                        <th class="px-3 py-2 text-left font-semibold">{!! $sortLink('name', 'Property') !!}</th>
+                        <th class="px-3 py-2 text-left font-semibold">{!! $sortLink('name', 'Property Name') !!}</th>
                         <th class="px-3 py-2 text-left font-semibold">{!! $sortLink('rental', 'Lease ID') !!}</th>
                         <th class="px-3 py-2 text-left font-semibold">{!! $sortLink('tenant', 'Tenant') !!}</th>
                         <th class="px-3 py-2 text-left font-semibold">{!! $sortLink('status', 'Status') !!}</th>

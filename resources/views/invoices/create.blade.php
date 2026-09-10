@@ -104,7 +104,7 @@
                 <option value="">— Select a lease ID —</option>
                 @foreach($leases as $lease)
                     <option value="{{ $lease->id }}" @selected((int) $selectedLease?->id === (int) $lease->id)>
-                        {{ $lease->propertyNickName() }} · {{ $lease->rentalIdLabel() }} · {{ $lease->tenant?->displayName() ?: 'Vacant' }}
+                        {{ $lease->invoiceLeaseOptionLabel() }}
                     </option>
                 @endforeach
             </select>
@@ -143,27 +143,71 @@
             <input type="hidden" name="unit_lease_id" value="{{ $selectedLease->id }}">
             <input type="hidden" name="status" value="{{ $status }}">
 
-            <div class="rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <label for="invoice_utility_profile_id" class="mb-1 block text-sm font-medium">Utility profile</label>
-                <select
-                    id="invoice_utility_profile_id"
-                    name="utility_profile_id"
-                    data-invoice-utility-profile
-                    class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 md:max-w-md"
-                >
-                    <option value="">— Select a profile —</option>
-                    @foreach($utilityProfiles as $profileOption)
-                        <option value="{{ $profileOption->id }}" @selected((string) $utilityProfile?->id === (string) $profileOption->id)>
-                            {{ $profileOption->name }}
-                        </option>
-                    @endforeach
-                </select>
-                <p class="mt-1 text-xs text-slate-500">
-                    This stays selected for this lease ID. Changing it resets each utility to None so you can pick from the new profile.
-                </p>
-                @error('utility_profile_id')
-                    <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
-                @enderror
+            <div class="grid gap-4 md:grid-cols-2 md:items-stretch">
+                <div class="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                    <label for="invoice_utility_profile_id" class="mb-1 block text-sm font-medium">Utility profile</label>
+                    <select
+                        id="invoice_utility_profile_id"
+                        name="utility_profile_id"
+                        data-invoice-utility-profile
+                        class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
+                    >
+                        <option value="">— Select a profile —</option>
+                        @foreach($utilityProfiles as $profileOption)
+                            <option value="{{ $profileOption->id }}" @selected((string) $utilityProfile?->id === (string) $profileOption->id)>
+                                {{ $profileOption->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <p class="mt-1 text-xs text-slate-500">
+                        This stays selected for this lease ID. Changing it resets each utility to None so you can pick from the new profile.
+                    </p>
+                    @error('utility_profile_id')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div class="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                    @php
+                        $landlord = $selectedLease->landlord;
+                    @endphp
+                    <p class="mb-2 text-sm font-medium">Landlord</p>
+                    @if($landlord)
+                        <p class="font-semibold text-slate-900">{{ $landlord->displayName() }}</p>
+                        <p class="text-sm text-slate-600">
+                            {{ $landlord->unique_code }}
+                            @if($landlord->company_name)
+                                · {{ $landlord->company_name }}
+                            @endif
+                        </p>
+                        <dl class="mt-3 grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
+                            <div>
+                                <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Charge Tax</dt>
+                                <dd class="mt-0.5">{{ $landlord->charge_tax ? 'Yes' : 'No' }}</dd>
+                            </div>
+                            @if($landlord->charge_tax)
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Tax Number</dt>
+                                    <dd class="mt-0.5">{{ $landlord->vat_number ?: '—' }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Type of Tax</dt>
+                                    <dd class="mt-0.5">{{ $landlord->tax_type ?: '—' }}</dd>
+                                </div>
+                                <div>
+                                    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Tax percentage</dt>
+                                    <dd class="mt-0.5">{{ $landlord->tax_percentage !== null ? $landlord->tax_percentage.'%' : '—' }}</dd>
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Amounts</dt>
+                                    <dd class="mt-0.5">{{ $landlord->tax_inclusion?->label() ?: '—' }}</dd>
+                                </div>
+                            @endif
+                        </dl>
+                    @else
+                        <p class="text-sm text-slate-500">No landlord on this lease ID.</p>
+                    @endif
+                </div>
             </div>
 
             <div class="grid gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm md:grid-cols-4">

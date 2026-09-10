@@ -43,7 +43,7 @@ function multiUnitManager(): array
     return [$user->fresh(['propertyManager', 'roles']), $portfolio->fresh(), $property, $landlord, $tenant];
 }
 
-test('multiple unit property details lists unit name lease id and lease status', function () {
+test('multiple unit property details lists property name lease id and lease status', function () {
     [$user, $portfolio, $property, $landlord, $tenant] = multiUnitManager();
 
     $unit = Unit::factory()->create([
@@ -63,7 +63,7 @@ test('multiple unit property details lists unit name lease id and lease status',
     $this->actingAs($user)
         ->get(route('property-details.show', $property))
         ->assertSuccessful()
-        ->assertSee('Unit name')
+        ->assertSee('Property Name')
         ->assertSee('Lease ID')
         ->assertSee('Shop A')
         ->assertSee('Lease ID 1')
@@ -289,7 +289,7 @@ test('each unit on a multi unit property can be edited individually', function (
         ->get(route('properties.units.edit', [$property, $unitA]))
         ->assertSuccessful()
         ->assertSee('Edit property')
-        ->assertSee('Unit name')
+        ->assertSee('Property Name')
         ->assertSee('name="unit_address"', false)
         ->assertDontSee('Sub address cannot be changed after the property is created.');
 
@@ -349,7 +349,7 @@ test('adding a unit from a property captures physical details without a lease', 
         ->assertSuccessful()
         ->assertSee('Add property')
         ->assertSee('Physical details only')
-        ->assertSee('Sub address')
+        ->assertSee('Billing Ref')
         ->assertDontSee('Month to month')
         ->assertDontSee('Lease start');
 
@@ -380,7 +380,7 @@ test('adding a unit from a property captures physical details without a lease', 
         ->and(UnitLease::query()->where('unit_id', $unit->id)->exists())->toBeTrue();
 });
 
-test('unit address must be unique within the property', function () {
+test('billing ref must be unique within the property', function () {
     [$user, $portfolio, $property, $landlord] = multiUnitManager();
 
     $existing = Unit::factory()->create([
@@ -401,7 +401,7 @@ test('unit address must be unique within the property', function () {
         ->assertSessionHasErrors('unit_address');
 });
 
-test('unit address uniqueness can be checked live while adding a unit', function () {
+test('billing ref uniqueness can be checked live while adding a unit', function () {
     [$user, $portfolio, $property, $landlord] = multiUnitManager();
 
     $existing = Unit::factory()->create([
@@ -426,7 +426,7 @@ test('unit address uniqueness can be checked live while adding a unit', function
         ->assertSuccessful()
         ->assertJson([
             'available' => false,
-            'message' => 'This address is already used on this property.',
+            'message' => 'This billing ref is already used on this building.',
         ]);
 
     $this->actingAs($user)
@@ -437,7 +437,7 @@ test('unit address uniqueness can be checked live while adding a unit', function
         ->assertSuccessful()
         ->assertJson([
             'available' => true,
-            'message' => 'Address is available.',
+            'message' => 'Billing ref is available.',
         ]);
 
     $this->actingAs($user)
@@ -455,6 +455,6 @@ test('unit address uniqueness can be checked live while adding a unit', function
         ->assertSuccessful()
         ->assertJson([
             'available' => true,
-            'message' => 'Address is available.',
+            'message' => 'Billing ref is available.',
         ]);
 });

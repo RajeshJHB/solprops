@@ -11,6 +11,7 @@ use App\Models\PropertyManager;
 use App\Models\UnitLease;
 use App\Models\User;
 use App\Support\DefaultJournalTypes;
+use App\Support\InvoiceTax;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -30,6 +31,7 @@ class IssueInvoice
             'landlordBankAccount.bank',
             'property',
             'unit',
+            'manager',
         ]);
 
         return DB::transaction(function () use ($lease, $workspace, $attributes, $user, $existing): Invoice {
@@ -89,7 +91,7 @@ class IssueInvoice
                 'landlord_name' => $lease->landlord?->displayName(),
                 'property_name' => $lease->propertyNickName(),
                 'unit_name' => $lease->unitDisplayName(),
-                'header_snapshot' => $this->headerSnapshot($lease, $workspace),
+                'header_snapshot' => $this->headerSnapshot($lease, $totals['tax']),
             ];
 
             if ($existing) {
@@ -205,15 +207,16 @@ class IssueInvoice
         }
 
         $calculated ??= 0.0;
-        $charged = $this->nullableDecimal($line['charged_amount'] ?? null)
-            ?? $this->nullableDecimal($line['amount'] ?? null)
-            ?? 0.0;
+        $billing = UtilityBilling::from((string) $line['utility_billing']);
+        $submittedCharged = $this->nullableDecimal($line['charged_amount'] ?? null)
+            ?? $this->nullableDecimal($line['amount'] ?? null);
+        $charged = $billing->chargedAmount($submittedCharged, $calculated);
 
         return [
             'journal_type_id' => $type->id,
             'kind' => JournalKind::Utility,
             'utility_service' => $type->slug,
-            'utility_billing' => UtilityBilling::from((string) $line['utility_billing']),
+            'utility_billing' => $billing,
             'entry_date' => $entryDate,
             'previous_reading' => $previous,
             'current_reading' => $current,
@@ -249,13 +252,14 @@ class IssueInvoice
 
     /**
      * @param  list<array<string, mixed>>  $lines
-     * @return array{amount: float, calculated_util: float, charged_util: float, deposit_required: float, deposit_paid: float}
+     * @return array{amount: float, calculated_util: float, charged_util: float, deposit_required: float, deposit_paid: float, tax: InvoiceTax}
      */
     private function totals(UnitLease $lease, float $openingBalance, array $lines): array
     {
         $calculatedUtil = 0.0;
         $chargedUtil = 0.0;
         $movement = 0.0;
+        $taxable = 0.0;
 
         foreach ($lines as $line) {
             $kind = $line['kind'];
@@ -265,19 +269,25 @@ class IssueInvoice
                 $calculatedUtil += (float) ($line['calculated_amount'] ?? 0);
                 $chargedUtil += $amount;
                 $movement += $amount;
+                $taxable += $amount;
             } elseif ($kind === JournalKind::Debit) {
                 $movement += $amount;
+                $taxable += $amount;
             } elseif ($kind === JournalKind::Credit) {
                 $movement -= $amount;
             }
         }
 
+        $tax = InvoiceTax::forLandlord($lease->landlord, $taxable);
+        $preTaxTotal = round($openingBalance + $movement, 2);
+
         return [
-            'amount' => round($openingBalance + $movement, 2),
+            'amount' => round($preTaxTotal + $tax->addedToTotal(), 2),
             'calculated_util' => round($calculatedUtil, 2),
             'charged_util' => round($chargedUtil, 2),
             'deposit_required' => $this->depositTotal($lease, 'deposit-reqd', $lines),
             'deposit_paid' => $this->depositTotal($lease, 'deposit-paid', $lines),
+            'tax' => $tax,
         ];
     }
 
@@ -318,14 +328,15 @@ class IssueInvoice
     /**
      * @return array<string, mixed>
      */
-    private function headerSnapshot(UnitLease $lease, PropertyManager $workspace): array
+    private function headerSnapshot(UnitLease $lease, InvoiceTax $tax): array
     {
         $tenant = $lease->tenant;
         $landlord = $lease->landlord;
         $account = $lease->landlordBankAccount;
+        $manager = $lease->manager;
 
         return [
-            'issuer' => $workspace->display_name ?: 'SolProps',
+            'issuer' => $manager?->name ?: 'SolProps',
             'on_behalf_of' => $landlord?->displayName(),
             'landlord_email' => $landlord?->email,
             'landlord_phone' => $landlord?->telephone,
@@ -335,6 +346,7 @@ class IssueInvoice
             'tenant_name' => $tenant?->displayName(),
             'tenant_email' => $tenant?->email,
             'tenant_phone' => $tenant?->primary_phone,
+            'tenant_address' => $tenant?->other_address ?: $tenant?->work_address,
             'contacts' => $tenant?->people
                 ->map(fn ($person): array => [
                     'name' => $person->displayName(),
@@ -347,13 +359,12 @@ class IssueInvoice
             'building_name' => $lease->propertyBuildingName(),
             'building_nick' => $lease->propertyNickName(),
             'address' => $lease->unitAddress() ?: $lease->property?->building_address,
-            'deposit_ref' => $lease->propertyNickName() !== '—'
-                ? $lease->propertyNickName()
-                : $lease->rentalIdLabel(),
+            'deposit_ref' => $lease->depositRef(),
             'bank_name' => $account?->bank?->name,
             'account_name' => $account?->account_name,
             'account_number' => $account?->account_number,
             'branch_code' => $account?->bank?->branch_code,
+            'tax' => $tax->toSnapshot(),
         ];
     }
 

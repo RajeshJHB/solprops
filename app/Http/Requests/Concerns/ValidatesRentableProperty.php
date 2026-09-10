@@ -30,6 +30,18 @@ trait ValidatesRentableProperty
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'unit_name' => 'property name',
+            'unit_address' => 'billing ref',
+            'unit_size' => 'property size',
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function physicalAttributes(): array
@@ -82,7 +94,7 @@ trait ValidatesRentableProperty
             )) {
                 $validator->errors()->add(
                     'unit_address',
-                    'This address is already used on this property.',
+                    'This billing ref is already used on this building.',
                 );
             }
         };

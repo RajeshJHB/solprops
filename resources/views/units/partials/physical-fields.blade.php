@@ -18,7 +18,7 @@
 @endphp
 <div class="grid gap-3 md:grid-cols-2">
     <div>
-        <label class="mb-1 block text-sm font-medium">Unit name</label>
+        <label class="mb-1 block text-sm font-medium">Property Name</label>
         <input
             @unless($fieldsReadonly) name="{{ $inputName('unit_name') }}" @endunless
             value="{{ old($oldKey('unit_name'), $unit?->unit_name) }}"
@@ -63,7 +63,7 @@
         @endif
     </div>
     <div class="md:col-span-2">
-        <label class="mb-1 block text-sm font-medium">Sub address @if($requireAddress && ! $fieldsReadonly)*@endif</label>
+        <label class="mb-1 block text-sm font-medium">Billing Ref @if($requireAddress && ! $fieldsReadonly)*@endif</label>
         <input
             id="unit_address"
             @unless($fieldsReadonly) name="{{ $inputName('unit_address') }}" @endunless
@@ -84,7 +84,7 @@
         </p>
     </div>
     <div>
-        <label class="mb-1 block text-sm font-medium">Unit size</label>
+        <label class="mb-1 block text-sm font-medium">Property Size</label>
         <input
             @unless($fieldsReadonly) name="{{ $inputName('unit_size') }}" @endunless
             value="{{ old($oldKey('unit_size'), $unit?->unit_size) }}"

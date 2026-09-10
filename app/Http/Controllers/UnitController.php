@@ -12,6 +12,7 @@ use App\Http\Requests\UnitStoreRequest;
 use App\Http\Requests\UnitUpdateRequest;
 use App\Models\JournalType;
 use App\Models\Landlord;
+use App\Models\Manager;
 use App\Models\Property;
 use App\Models\PropertyManager;
 use App\Models\RentalPortfolio;
@@ -66,6 +67,7 @@ class UnitController extends Controller implements HasMiddleware
             'property' => $property,
             'properties' => collect([$property]),
             'landlords' => $workspace->landlords()->with('bankAccounts.bank')->orderBy('surname')->get(),
+            'managers' => $workspace->managers()->orderBy('name')->get(),
             'tenants' => $workspace->tenants()->orderBy('surname')->get(),
             'utilityProfiles' => $workspace->utilityProfiles()->orderBy('name')->get(),
             'defaultLines' => collect(),
@@ -95,6 +97,7 @@ class UnitController extends Controller implements HasMiddleware
         $portfolio = $this->workspaceForProperty($request, $property);
         $landlord = Landlord::query()->findOrFail($data['landlord_id']);
         $this->ensurePortfolioOwns($portfolio, $landlord->property_manager_id);
+        $data['manager_id'] = $this->resolvedManagerId($portfolio, $request->validated('manager_id'));
 
         $tenant = null;
         if (! empty($data['tenant_id'])) {
@@ -170,6 +173,7 @@ class UnitController extends Controller implements HasMiddleware
             'property' => $unit->property,
             'properties' => collect([$unit->property]),
             'landlords' => $portfolio->landlords()->with('bankAccounts.bank')->orderBy('surname')->get(),
+            'managers' => $portfolio->managers()->orderBy('name')->get(),
             'tenants' => $portfolio->tenants()->orderBy('surname')->get(),
             'utilityProfiles' => $portfolio->utilityProfiles()->orderBy('name')->get(),
             'defaultLines' => $lease?->defaultLines ?? collect(),
@@ -203,6 +207,10 @@ class UnitController extends Controller implements HasMiddleware
         $data['property_id'] = $unit->property_id;
         $landlord = Landlord::query()->findOrFail($data['landlord_id']);
         $this->ensurePortfolioOwns($portfolio, $landlord->property_manager_id);
+
+        if ($request->exists('manager_id')) {
+            $data['manager_id'] = $this->resolvedManagerId($portfolio, $request->validated('manager_id'));
+        }
 
         $renewing = $request->boolean('renewing');
         if ($renewing) {
@@ -470,6 +478,18 @@ class UnitController extends Controller implements HasMiddleware
             ->first();
 
         $lease?->syncNoteLines(is_array($lines) ? $lines : []);
+    }
+
+    private function resolvedManagerId(PropertyManager $workspace, mixed $managerId): ?int
+    {
+        if (! filled($managerId)) {
+            return null;
+        }
+
+        $manager = Manager::query()->findOrFail((int) $managerId);
+        $this->ensurePortfolioOwns($workspace, $manager->property_manager_id);
+
+        return $manager->id;
     }
 
     /**

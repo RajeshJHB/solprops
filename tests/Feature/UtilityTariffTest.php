@@ -254,10 +254,9 @@ test('configured utility bands fill the invoice calculated amount from usage', f
                 'kind' => JournalKind::Utility->value,
                 'entry_date' => '2026-08-25',
                 'journal_type_id' => $electricity->id,
-                'utility_billing' => UtilityBilling::Prepaid->value,
+                'utility_billing' => UtilityBilling::Postpaid->value,
                 'previous_reading' => '0',
                 'current_reading' => '10',
-                'charged_amount' => '20.00',
             ]],
         ])
         ->assertRedirect();

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PersonTitle;
+use App\Enums\TaxInclusion;
 use App\Support\PersonName;
 use Database\Factories\LandlordFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -31,8 +32,19 @@ class Landlord extends Model
         'email',
         'company_registration_number',
         'vat_number',
+        'charge_tax',
+        'tax_type',
+        'tax_percentage',
+        'tax_inclusion',
         'postal_address',
         'physical_address',
+    ];
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'charge_tax' => false,
     ];
 
     /**
@@ -42,6 +54,9 @@ class Landlord extends Model
     {
         return [
             'title' => PersonTitle::class,
+            'charge_tax' => 'boolean',
+            'tax_percentage' => 'decimal:2',
+            'tax_inclusion' => TaxInclusion::class,
         ];
     }
 

@@ -70,6 +70,7 @@ test('adding a property with a building copies the building address and creates 
         'building_name' => 'River House',
         'building_nick_name' => 'RIVER',
         'building_address' => '12 River Road',
+        'rental_portfolio_id' => $user->active_rental_portfolio_id,
     ]);
     $landlord = Landlord::factory()->for($workspace)->create();
 
@@ -79,7 +80,7 @@ test('adding a property with a building copies the building address and creates 
         ->assertDontSee('None')
         ->assertSee('Select…')
         ->assertSee('Main address')
-        ->assertSee('Sub address');
+        ->assertSee('Billing Ref');
 
     $this->actingAs($user)
         ->post(route('property-details.store'), [
@@ -123,7 +124,7 @@ test('adding a property requires a building', function () {
     expect(Unit::query()->where('unit_address', 'Main dwelling')->exists())->toBeFalse();
 });
 
-test('sub address must be unique for a building', function () {
+test('billing ref must be unique for a building', function () {
     $user = propertyCreateManager();
     $workspace = $user->propertyManager;
     $building = Property::factory()->for($workspace)->create([

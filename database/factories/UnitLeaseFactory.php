@@ -25,6 +25,7 @@ class UnitLeaseFactory extends Factory
             'unit_id' => Unit::factory(),
             'rental_id' => (string) fake()->unique()->numberBetween(1, 9999),
             'landlord_id' => Landlord::factory(),
+            'manager_id' => null,
             'landlord_bank_account_id' => null,
             'tenant_id' => null,
             'rental_active' => false,

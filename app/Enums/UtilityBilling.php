@@ -14,4 +14,12 @@ enum UtilityBilling: string
             self::Postpaid => 'PostPaid',
         };
     }
+
+    public function chargedAmount(?float $submittedCharged, float $calculated): float
+    {
+        return match ($this) {
+            self::Prepaid => 0.0,
+            self::Postpaid => $submittedCharged ?? $calculated,
+        };
+    }
 }

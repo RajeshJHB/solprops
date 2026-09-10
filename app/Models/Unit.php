@@ -30,6 +30,7 @@ class Unit extends Model
         'property_manager_id',
         'property_id',
         'landlord_id',
+        'manager_id',
         'landlord_bank_account_id',
         'tenant_id',
         'unit_custom_id',
@@ -94,6 +95,11 @@ class Unit extends Model
     public function landlord(): BelongsTo
     {
         return $this->belongsTo(Landlord::class);
+    }
+
+    public function manager(): BelongsTo
+    {
+        return $this->belongsTo(Manager::class);
     }
 
     public function landlordBankAccount(): BelongsTo

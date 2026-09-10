@@ -6,7 +6,7 @@
     <title>@yield('title', 'SolProps')</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-slate-50">
+<body class="bg-slate-50 print:bg-white">
     <nav class="print:hidden border-b border-slate-200/80 bg-white">
         <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div class="flex h-16 justify-between">
@@ -49,6 +49,7 @@
                                         <div class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Property Details</div>
                                         <a href="{{ route('property-details.index') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Properties</a>
                                         <a href="{{ route('property-details.rental-ids') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Lease ID</a>
+                                        <a href="{{ route('managers.index') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Managers</a>
                                     @endif
                                     <a href="{{ route('landlords.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Landlords</a>
                                     <a href="{{ route('tenants.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Tenants</a>
@@ -169,7 +170,7 @@
     </nav>
 
     <main class="py-10 print:py-0">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 print:max-w-none print:px-0">
             @if(session('error'))
                 <div class="mb-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
                     {{ session('error') }}

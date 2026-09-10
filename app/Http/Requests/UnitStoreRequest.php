@@ -39,6 +39,11 @@ class UnitStoreRequest extends FormRequest
                 'integer',
                 Rule::exists('landlords', 'id')->where('property_manager_id', $portfolioId),
             ],
+            'manager_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('managers', 'id')->where('property_manager_id', $portfolioId),
+            ],
             'landlord_bank_account_id' => ['nullable', 'integer', 'exists:landlord_bank_accounts,id'],
             'tenant_id' => [
                 'nullable',

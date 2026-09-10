@@ -6,7 +6,7 @@
 <div class="mx-auto max-w-3xl rounded-lg border border-slate-200 bg-white p-6">
     <h1 class="mb-6 text-2xl font-bold text-slate-900">Add landlord</h1>
 
-    <form method="POST" action="{{ route('landlords.store') }}" class="space-y-4">
+    <form method="POST" action="{{ route('landlords.store') }}" class="space-y-4" data-landlord-form>
         @csrf
         @include('landlords._form')
 

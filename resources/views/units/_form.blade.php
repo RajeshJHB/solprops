@@ -44,6 +44,7 @@
     $leaseReturnQuery = \App\Support\LeaseScreenReturn::query($from);
     $backUrl = $backUrl ?? \App\Support\LeaseScreenReturn::backUrl($from);
     $backLabel = $backLabel ?? 'Back';
+    $managers = $managers ?? collect();
 @endphp
 <div
     class="space-y-4"
@@ -159,6 +160,27 @@
             @endif
         </div>
         <div>
+            <label class="mb-1 block text-sm font-medium">Manager *</label>
+            <select name="manager_id" id="manager_id" required @disabled($fieldsReadonly) class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50">
+                <option value="">Select…</option>
+                @foreach($managers as $manager)
+                    <option value="{{ $manager->id }}" @selected(old('manager_id', $unit?->manager_id) == $manager->id)>
+                        {{ $manager->name }}
+                    </option>
+                @endforeach
+            </select>
+            @if($fieldsReadonly)
+                <input type="hidden" name="manager_id" value="{{ old('manager_id', $unit?->manager_id) }}">
+            @endif
+            @if($managers->isEmpty())
+                <p class="mt-1 text-xs text-slate-500">
+                    Add managers from
+                    <a href="{{ route('managers.index') }}" class="font-medium text-brand-hover hover:underline">App Menu → Managers</a>
+                    first.
+                </p>
+            @endif
+        </div>
+        <div>
             <label class="mb-1 block text-sm font-medium">Landlord *</label>
             <select name="landlord_id" id="landlord_id" required @disabled($fieldsReadonly) class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50">
                 <option value="">Select…</option>
@@ -206,13 +228,13 @@
 
     @if($unit?->unit_name)
         <p class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-            Unit name: <span class="font-medium text-slate-800">{{ $unit->unit_name }}</span>
+            Property Name: <span class="font-medium text-slate-800">{{ $unit->unit_name }}</span>
             <span class="text-slate-500">— edit on the property page</span>
         </p>
     @endif
     @unless($unit?->unit_address)
         <p class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            No unit address set yet. Add it on the property page before activating a lease.
+            No billing ref set yet. Add it on the property page before activating a lease.
         </p>
     @endunless
     @error('unit_address')

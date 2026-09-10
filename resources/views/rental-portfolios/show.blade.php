@@ -42,9 +42,8 @@
                 <thead class="bg-slate-50">
                     <tr>
                         <th class="px-3 py-2 text-left font-semibold">Lease ID</th>
-                        <th class="px-3 py-2 text-left font-semibold">Workspace</th>
                         <th class="px-3 py-2 text-left font-semibold">Property</th>
-                        <th class="px-3 py-2 text-left font-semibold">Unit</th>
+                        <th class="px-3 py-2 text-left font-semibold">Property Name</th>
                         <th class="px-3 py-2 text-left font-semibold">Tenant</th>
                         <th class="px-3 py-2 text-left font-semibold">Status</th>
                     </tr>
@@ -53,7 +52,6 @@
                     @foreach($portfolio->unitLeases as $lease)
                         <tr>
                             <td class="px-3 py-3 font-mono font-medium">{{ $lease->rentalIdLabel() }}</td>
-                            <td class="px-3 py-3">{{ $lease->propertyManager?->nickname ?: '—' }}</td>
                             <td class="px-3 py-3">{{ $lease->propertyNickName() }}</td>
                             <td class="px-3 py-3">{{ $lease->unitDisplayName() }}</td>
                             <td class="px-3 py-3">{{ $lease->tenant?->displayName() ?: 'Vacant' }}</td>

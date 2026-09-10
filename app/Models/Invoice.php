@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\JournalKind;
+use App\Support\InvoiceTax;
 use Database\Factories\InvoiceFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -301,5 +302,12 @@ class Invoice extends Model
     public function header(): array
     {
         return $this->header_snapshot ?? [];
+    }
+
+    public function taxBreakdown(): InvoiceTax
+    {
+        $tax = $this->header()['tax'] ?? null;
+
+        return InvoiceTax::fromSnapshot(is_array($tax) ? $tax : null);
     }
 }

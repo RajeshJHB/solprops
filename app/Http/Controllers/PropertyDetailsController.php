@@ -114,7 +114,7 @@ class PropertyDetailsController extends Controller implements HasMiddleware
         if ($address === '') {
             return response()->json([
                 'available' => false,
-                'message' => 'Sub address is required.',
+                'message' => 'Billing ref is required.',
             ]);
         }
 
@@ -141,8 +141,8 @@ class PropertyDetailsController extends Controller implements HasMiddleware
         return response()->json([
             'available' => ! $taken,
             'message' => $taken
-                ? 'This address is already used on this property.'
-                : 'Address is available.',
+                ? 'This billing ref is already used on this building.'
+                : 'Billing ref is available.',
         ]);
     }
 

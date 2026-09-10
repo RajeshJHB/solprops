@@ -53,6 +53,11 @@ class PropertyManager extends Model
         return $this->hasMany(Bank::class);
     }
 
+    public function managers(): HasMany
+    {
+        return $this->hasMany(Manager::class);
+    }
+
     public function landlords(): HasMany
     {
         return $this->hasMany(Landlord::class);

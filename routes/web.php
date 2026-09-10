@@ -12,6 +12,7 @@ use App\Http\Controllers\JournalTypeController;
 use App\Http\Controllers\LandlordBankAccountController;
 use App\Http\Controllers\LandlordController;
 use App\Http\Controllers\LicenceController;
+use App\Http\Controllers\ManagerController;
 use App\Http\Controllers\PortfolioController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PropertyController;
@@ -107,6 +108,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::delete('portfolio/rental-portfolios/{rentalPortfolio}', [PortfolioController::class, 'destroyOwn'])->name('portfolio.rental-portfolios.destroy');
     Route::put('portfolio/nickname', [PortfolioController::class, 'updateNickname'])->name('portfolio.nickname');
     Route::resource('banks', BankController::class)->except(['show', 'create', 'edit']);
+    Route::resource('managers', ManagerController::class)->except(['show', 'create', 'edit']);
     Route::put('invoices/utility-profile', [InvoiceController::class, 'updateUtilityProfile'])->name('invoices.utility-profile.update');
     Route::resource('invoices', InvoiceController::class)->only(['create', 'store', 'show', 'edit', 'update']);
     Route::redirect('journal-types', '/debit-types');
@@ -119,6 +121,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('journal-types', JournalTypeController::class)->only(['store', 'update', 'destroy']);
     Route::resource('landlords', LandlordController::class);
     Route::post('landlords/{landlord}/bank-accounts', [LandlordBankAccountController::class, 'store'])->name('landlords.bank-accounts.store');
+    Route::get('landlords/{landlord}/bank-accounts/{bankAccount}/edit', [LandlordBankAccountController::class, 'edit'])->name('landlords.bank-accounts.edit');
+    Route::put('landlords/{landlord}/bank-accounts/{bankAccount}', [LandlordBankAccountController::class, 'update'])->name('landlords.bank-accounts.update');
     Route::delete('landlords/{landlord}/bank-accounts/{bankAccount}', [LandlordBankAccountController::class, 'destroy'])->name('landlords.bank-accounts.destroy');
     Route::resource('properties', PropertyController::class);
     Route::get('properties/{property}/units/create', [PropertyController::class, 'createUnit'])->name('properties.units.create');

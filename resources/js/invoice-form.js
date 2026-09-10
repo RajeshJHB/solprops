@@ -12,13 +12,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const profiles = readTypes('[data-utility-profiles]');
     const profileSelect = form.querySelector('[data-invoice-utility-profile]');
 
-    form.addEventListener('input', () => {
+    form.addEventListener('input', (event) => {
+        if (event.target.matches('[data-charged]')) {
+            markChargedManual(event.target);
+        }
+
         recalc(form);
     });
 
     form.addEventListener('change', (event) => {
         const kindSelect = event.target.closest('[data-kind]');
         const serviceSelect = event.target.closest('[data-utility-type]');
+        const billingSelect = event.target.closest('[data-utility-billing]');
 
         if (kindSelect) {
             fillTypes(kindSelect.closest('tr'), kindSelect.value, debitTypes, creditTypes);
@@ -32,6 +37,14 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             fillPreviousReading(serviceSelect);
+        }
+
+        if (billingSelect) {
+            const chargedInput = billingSelect.closest('tr')?.querySelector('[data-charged]');
+
+            if (chargedInput) {
+                delete chargedInput.dataset.chargedManual;
+            }
         }
 
         recalc(form);
@@ -64,6 +77,7 @@ document.addEventListener('DOMContentLoaded', () => {
         updateRemoveButtons(form);
     });
 
+    preserveExistingChargedAmounts(form);
     recalc(form);
     updateUtilityLineButtons(form);
     updateRemoveButtons(form);
@@ -194,8 +208,9 @@ function clearUtilityReadings(row) {
         return;
     }
 
-    row.querySelectorAll('[data-prev-reading], [data-curr-reading], [data-consumption], [data-calculated]').forEach((input) => {
+    row.querySelectorAll('[data-prev-reading], [data-curr-reading], [data-consumption], [data-calculated], [data-charged]').forEach((input) => {
         input.value = '';
+        delete input.dataset.chargedManual;
     });
 }
 
@@ -362,6 +377,57 @@ function fillTypes(row, kind, debitTypes, creditTypes) {
     select.disabled = types.length === 0;
 }
 
+function preserveExistingChargedAmounts(form) {
+    form.querySelectorAll('[data-line="utility"] [data-charged]').forEach((input) => {
+        if (input.value !== '') {
+            input.dataset.chargedManual = '1';
+        }
+    });
+}
+
+function markChargedManual(input) {
+    const billing = input.closest('tr')?.querySelector('[data-utility-billing]')?.value;
+
+    if (billing === 'postpaid') {
+        input.dataset.chargedManual = '1';
+    }
+}
+
+function setChargedEditable(input, editable) {
+    input.readOnly = !editable;
+    input.classList.toggle('border-slate-200', !editable);
+    input.classList.toggle('bg-slate-50', !editable);
+    input.classList.toggle('border-slate-300', editable);
+    input.classList.toggle('bg-white', editable);
+}
+
+function applyChargedFromBilling(row, calculatedInput, calculated) {
+    const billing = row.querySelector('[data-utility-billing]')?.value;
+    const chargedInput = row.querySelector('[data-charged]');
+
+    if (!chargedInput) {
+        return;
+    }
+
+    if (billing === 'prepaid') {
+        chargedInput.value = '0.00';
+        delete chargedInput.dataset.chargedManual;
+        setChargedEditable(chargedInput, false);
+
+        return;
+    }
+
+    setChargedEditable(chargedInput, true);
+
+    if (billing !== 'postpaid' || chargedInput.dataset.chargedManual === '1') {
+        return;
+    }
+
+    if (calculatedInput?.value !== '' && Number.isFinite(calculated)) {
+        chargedInput.value = calculated.toFixed(2);
+    }
+}
+
 function recalc(form) {
     const opening = Number(form.dataset.opening || '0');
     const utilityTariffs = readTariffs('[data-utility-tariffs]');
@@ -398,6 +464,7 @@ function recalc(form) {
         }
 
         const calculated = Number(calculatedInput?.value || '0');
+        applyChargedFromBilling(row, calculatedInput, calculated);
         const chargedRaw = row.querySelector('[data-charged]')?.value;
         const charged = chargedRaw === '' || chargedRaw === null ? 0 : Number(chargedRaw);
         const amountInput = row.querySelector('[data-utility-amount]');
