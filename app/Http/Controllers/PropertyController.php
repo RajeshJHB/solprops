@@ -221,7 +221,7 @@ class PropertyController extends Controller implements HasMiddleware
 
         $remover->removeProperty($property);
 
-        return redirect()->route('properties.index')->with('success', 'Building deleted. Lease IDs were kept as Deleted Prop.');
+        return redirect()->route('properties.index')->with('success', 'Building deleted. Lease IDs were kept as Deleted.');
     }
 
     /**

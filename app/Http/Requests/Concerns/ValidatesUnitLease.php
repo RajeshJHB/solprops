@@ -22,10 +22,16 @@ trait ValidatesUnitLease
             $leaseDeactivated = false;
         }
 
+        $forBusiness = $this->normalizeBooleanInput($this->input('for_business'));
+
         $this->merge([
             'editing' => $this->normalizeBooleanInput($this->input('editing')),
             'renewing' => $renewing,
             'month_to_month' => $monthToMonth,
+            'for_business' => $forBusiness,
+            'business_name' => $forBusiness && $this->filled('business_name')
+                ? $this->string('business_name')->trim()->toString()
+                : null,
             'lease_deactivated' => $leaseDeactivated,
             'lease_start_date' => $this->filled('lease_start_date') ? $this->input('lease_start_date') : null,
             'lease_end_date' => $this->filled('lease_end_date') ? $this->input('lease_end_date') : null,
@@ -65,6 +71,8 @@ trait ValidatesUnitLease
             'lease_end_date' => ['nullable', 'date', 'after_or_equal:lease_start_date'],
             'month_to_month' => ['sometimes', 'boolean'],
             'month_to_month_start_date' => ['nullable', 'date', 'required_if:month_to_month,true'],
+            'for_business' => ['sometimes', 'boolean'],
+            'business_name' => ['nullable', 'string', 'max:255', 'required_if:for_business,true'],
             'lease_deactivated' => ['sometimes', 'boolean'],
             'lease_deactivated_on' => ['nullable', 'date', 'required_if:lease_deactivated,true'],
             'lease_documents' => ['nullable', 'array', 'max:20'],
@@ -114,6 +122,13 @@ trait ValidatesUnitLease
                 );
             }
 
+            if ($this->boolean('for_business') && ! filled($this->input('business_name'))) {
+                $validator->errors()->add(
+                    'business_name',
+                    'A business name is required when the lease is for a business.'
+                );
+            }
+
             // Fixed-term pair is required only when not on month-to-month.
             // Parentheses are required: && binds tighter than xor in PHP.
             if (! $monthToMonth && ! $leaseDeactivated && (filled($start) xor filled($end))) {
@@ -137,6 +152,18 @@ trait ValidatesUnitLease
                 leaseDeactivated: $leaseDeactivated,
                 monthToMonthStartDate: $m2mStart,
             );
+
+            $lease = $this->route('unitLease');
+            $existingActive = $lease instanceof UnitLease
+                ? $lease->existingActiveLeaseForIdentity()
+                : $unit?->existingActiveLeaseForIdentity();
+
+            if ($active && $existingActive) {
+                $validator->errors()->add(
+                    'lease_start_date',
+                    'This property already has '.$existingActive->rentalIdLabel().' as its active lease ID. This lease cannot become active.',
+                );
+            }
 
             $unitAddress = $unit?->unit_address;
             $tenantId = $renewing && $unit ? $unit->tenant_id : $this->input('tenant_id');

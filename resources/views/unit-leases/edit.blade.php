@@ -32,6 +32,8 @@
             · {{ $lease->unitDisplayName() }}
         </p>
 
+        @include('units.partials.existing-active-lease')
+
         @if(session('success'))
             <div class="mb-4 rounded border border-cyan-200 bg-brand-soft px-4 py-3 text-sm">{{ session('success') }}</div>
         @endif
@@ -46,17 +48,27 @@
                 'unit' => $unit,
                 'lockProperty' => true,
                 'property' => $property,
-                'leaseMode' => 'edit',
+                'leaseMode' => $leaseMode ?? 'edit',
                 'rentalRecordEdit' => true,
                 'isCurrentRentalRecord' => $isCurrentRentalRecord,
+                'canStartNewFromDeleted' => $canStartNewFromDeleted ?? false,
                 'utilityProfileId' => $utilityProfileId,
                 'archivedPropertyNick' => $lease->archived_property_nick_name,
                 'archivedPropertyName' => $lease->archived_property_name,
+                'from' => \App\Support\LeaseScreenReturn::RENTAL_IDS,
                 'backUrl' => route('property-details.rental-ids'),
                 'backLabel' => 'Back',
             ])
         </form>
     </div>
+
+    @if($lease->property_deleted && $lease->unit?->exists)
+        <form id="start-new-lease" method="POST" action="{{ route('units.start-new-lease', $lease->unit) }}" class="hidden">
+            @csrf
+            <input type="hidden" name="from" value="{{ \App\Support\LeaseScreenReturn::RENTAL_IDS }}">
+            <input type="hidden" name="new_rental_id" value="1">
+        </form>
+    @endif
 
     @if($isCurrentRentalRecord && $unit->exists)
         @foreach($unit->leaseDocuments as $document)

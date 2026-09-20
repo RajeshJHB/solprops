@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\LicenceTier;
+use App\Enums\AppRole;
 use App\Http\Middleware\EnsureRoleManager;
 use App\Http\Requests\LicenceUpdateRequest;
-use App\Models\PropertyManager;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\View\View;
@@ -23,24 +23,26 @@ class LicenceController extends Controller implements HasMiddleware
 
     public function index(): View
     {
-        $propertyManagers = PropertyManager::query()
-            ->with(['activeUsers' => fn ($query) => $query->orderBy('name')])
-            ->orderBy('nickname')
+        $users = User::query()
+            ->whereHas('roles', fn ($query) => $query->where('number', AppRole::PropertyManager->value))
+            ->orderBy('name')
             ->get();
 
         return view('licences.index', [
-            'propertyManagers' => $propertyManagers,
-            'licenceTiers' => LicenceTier::options(),
+            'users' => $users,
         ]);
     }
 
-    public function update(LicenceUpdateRequest $request, PropertyManager $propertyManager): RedirectResponse
+    public function update(LicenceUpdateRequest $request, User $user): RedirectResponse
     {
-        $tier = LicenceTier::from($request->validated('licence_tier'));
-        $propertyManager->applyLicence($tier);
+        $maxActiveLeaseIds = $request->boolean('unlimited')
+            ? null
+            : (int) $request->validated('max_active_lease_ids');
+
+        $user->applyActiveLeaseLimit($maxActiveLeaseIds);
 
         return redirect()
             ->route('licences.index')
-            ->with('success', 'Licence updated for '.$propertyManager->nickname.'.');
+            ->with('success', 'Licence updated for '.$user->name.'.');
     }
 }

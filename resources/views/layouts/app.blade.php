@@ -49,11 +49,7 @@
                                         <div class="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-400">Property Details</div>
                                         <a href="{{ route('property-details.index') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Properties</a>
                                         <a href="{{ route('property-details.rental-ids') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Lease ID</a>
-                                        <a href="{{ route('managers.index') }}" class="flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Managers</a>
                                     @endif
-                                    <a href="{{ route('landlords.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Landlords</a>
-                                    <a href="{{ route('tenants.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Tenants</a>
-                                    <a href="{{ route('banks.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Banks</a>
                                 @endif
                             </div>
                         </div>
@@ -83,16 +79,10 @@
                                         Invoice
                                     </a>
                                     <a
-                                        href="{{ route('debit-types.index') }}"
+                                        href="{{ route('statements.create') }}"
                                         class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft"
                                     >
-                                        Debit types
-                                    </a>
-                                    <a
-                                        href="{{ route('credit-types.index') }}"
-                                        class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft"
-                                    >
-                                        Credit types
+                                        Statements
                                     </a>
                                 </div>
                             </div>
@@ -102,6 +92,86 @@
 
                 <div class="flex items-center gap-2">
                     @auth
+                        @if(Auth::user()->isRoleManager() || Auth::user()->canConfigureUtilityTypes())
+                            <div class="relative" data-dropdown>
+                                <button
+                                    type="button"
+                                    data-dropdown-trigger
+                                    aria-expanded="false"
+                                    aria-haspopup="true"
+                                    class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-slate-900 transition-colors hover:bg-brand-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 aria-expanded:bg-brand-soft"
+                                >
+                                    <span>SetUp</span>
+                                    <svg class="h-4 w-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                    </svg>
+                                </button>
+
+                                <div
+                                    data-dropdown-panel
+                                    class="invisible absolute right-0 top-full z-50 mt-2 w-56 origin-top-right scale-95 rounded-xl border border-slate-200/80 bg-white p-1.5 opacity-0 pointer-events-none transition duration-200"
+                                >
+                                    <div class="relative" data-submenu>
+                                        <button
+                                            type="button"
+                                            data-submenu-trigger
+                                            aria-expanded="false"
+                                            aria-haspopup="true"
+                                            class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft"
+                                        >
+                                            <span>Finance</span>
+                                            <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+                                            </svg>
+                                        </button>
+
+                                        <div
+                                            data-submenu-panel
+                                            class="invisible absolute right-full top-0 z-50 mr-1.5 w-52 origin-top-right scale-95 rounded-xl border border-slate-200/80 bg-white p-1.5 opacity-0 pointer-events-none transition duration-200"
+                                        >
+                                            <a href="{{ route('debit-types.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
+                                                Debit types
+                                            </a>
+                                            <a href="{{ route('credit-types.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
+                                                Credit types
+                                            </a>
+                                            <a href="{{ route('banks.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
+                                                Banks
+                                            </a>
+                                        </div>
+                                    </div>
+                                    <div class="relative" data-submenu>
+                                        <button
+                                            type="button"
+                                            data-submenu-trigger
+                                            aria-expanded="false"
+                                            aria-haspopup="true"
+                                            class="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft"
+                                        >
+                                            <span>Properties</span>
+                                            <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+                                            </svg>
+                                        </button>
+
+                                        <div
+                                            data-submenu-panel
+                                            class="invisible absolute right-full top-0 z-50 mr-1.5 w-52 origin-top-right scale-95 rounded-xl border border-slate-200/80 bg-white p-1.5 opacity-0 pointer-events-none transition duration-200"
+                                        >
+                                            <a href="{{ route('managers.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
+                                                Managers
+                                            </a>
+                                            <a href="{{ route('landlords.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
+                                                Landlords
+                                            </a>
+                                            <a href="{{ route('tenants.index') }}" class="flex items-center rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">
+                                                Tenants
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
                         <div class="relative" data-dropdown>
                             <button
                                 type="button"
@@ -152,14 +222,18 @@
                                     Password Reset
                                 </a>
                                 <div class="my-1.5 border-t border-slate-100"></div>
-                                <form method="POST" action="{{ route('logout') }}">
-                                    @csrf
-                                    <button type="submit" class="flex w-full items-center rounded-lg px-3 py-2.5 text-left text-sm font-medium text-red-600 transition-colors hover:bg-red-50">
-                                        Logout
-                                    </button>
-                                </form>
+                                <button
+                                    type="submit"
+                                    form="logout-form"
+                                    class="flex w-full items-center rounded-lg px-3 py-2.5 text-left text-sm font-medium text-red-600 transition-colors hover:bg-red-50"
+                                >
+                                    Logout
+                                </button>
                             </div>
                         </div>
+                        <form id="logout-form" method="POST" action="{{ route('logout') }}" class="hidden">
+                            @csrf
+                        </form>
                     @else
                         <a href="{{ route('login') }}" class="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-brand-soft">Login</a>
                         <a href="{{ route('register') }}" class="rounded-lg bg-brand px-3 py-2 text-sm font-medium text-slate-900 transition-colors hover:bg-brand-hover">Register</a>
@@ -197,13 +271,35 @@
         document.addEventListener('DOMContentLoaded', function () {
             const dropdowns = document.querySelectorAll('[data-dropdown]');
 
-            function closeDropdown(dropdown) {
-                const trigger = dropdown.querySelector('[data-dropdown-trigger]');
-                const panel = dropdown.querySelector('[data-dropdown-panel]');
+            function setExpanded(trigger, panel, isOpen) {
+                trigger?.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 
-                trigger?.setAttribute('aria-expanded', 'false');
-                panel?.classList.add('invisible', 'opacity-0', 'scale-95', 'pointer-events-none');
-                panel?.classList.remove('visible', 'opacity-100', 'scale-100', 'pointer-events-auto');
+                if (isOpen) {
+                    panel?.classList.remove('invisible', 'opacity-0', 'scale-95', 'pointer-events-none');
+                    panel?.classList.add('visible', 'opacity-100', 'scale-100', 'pointer-events-auto');
+                } else {
+                    panel?.classList.add('invisible', 'opacity-0', 'scale-95', 'pointer-events-none');
+                    panel?.classList.remove('visible', 'opacity-100', 'scale-100', 'pointer-events-auto');
+                }
+            }
+
+            function closeSubmenus(root) {
+                root.querySelectorAll('[data-submenu]').forEach((submenu) => {
+                    setExpanded(
+                        submenu.querySelector('[data-submenu-trigger]'),
+                        submenu.querySelector('[data-submenu-panel]'),
+                        false
+                    );
+                });
+            }
+
+            function closeDropdown(dropdown) {
+                closeSubmenus(dropdown);
+                setExpanded(
+                    dropdown.querySelector('[data-dropdown-trigger]'),
+                    dropdown.querySelector('[data-dropdown-panel]'),
+                    false
+                );
             }
 
             function openDropdown(dropdown) {
@@ -213,17 +309,15 @@
                     }
                 });
 
-                const trigger = dropdown.querySelector('[data-dropdown-trigger]');
-                const panel = dropdown.querySelector('[data-dropdown-panel]');
-
-                trigger?.setAttribute('aria-expanded', 'true');
-                panel?.classList.remove('invisible', 'opacity-0', 'scale-95', 'pointer-events-none');
-                panel?.classList.add('visible', 'opacity-100', 'scale-100', 'pointer-events-auto');
+                setExpanded(
+                    dropdown.querySelector('[data-dropdown-trigger]'),
+                    dropdown.querySelector('[data-dropdown-panel]'),
+                    true
+                );
             }
 
             dropdowns.forEach((dropdown) => {
                 const trigger = dropdown.querySelector('[data-dropdown-trigger]');
-                const panel = dropdown.querySelector('[data-dropdown-panel]');
 
                 trigger?.addEventListener('click', function (event) {
                     event.stopPropagation();
@@ -234,6 +328,25 @@
                     } else {
                         openDropdown(dropdown);
                     }
+                });
+
+                dropdown.querySelectorAll('[data-submenu]').forEach((submenu) => {
+                    const submenuTrigger = submenu.querySelector('[data-submenu-trigger]');
+
+                    submenuTrigger?.addEventListener('click', function (event) {
+                        event.stopPropagation();
+                        const isOpen = submenuTrigger.getAttribute('aria-expanded') === 'true';
+
+                        closeSubmenus(dropdown);
+
+                        if (!isOpen) {
+                            setExpanded(
+                                submenuTrigger,
+                                submenu.querySelector('[data-submenu-panel]'),
+                                true
+                            );
+                        }
+                    });
                 });
             });
 

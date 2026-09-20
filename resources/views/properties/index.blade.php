@@ -12,10 +12,10 @@
                     Viewing all buildings across every workspace.
                 @elseif($portfolio)
                     Licence:
-                    @if($portfolio->isUnlimited())
+                    @if(auth()->user()?->isUnlimited())
                         unlimited active lease IDs
                     @else
-                        {{ $portfolio->activeRentalCount() }} / {{ $portfolio->max_properties }} active lease IDs
+                        {{ $portfolio->activeRentalCount() }} / {{ auth()->user()?->max_active_lease_ids ?? $portfolio->max_properties }} active lease IDs
                     @endif
                 @else
                     Select an active rental portfolio to manage buildings.
@@ -45,7 +45,9 @@
                 @forelse($properties as $property)
                     <tr>
                         <td class="px-3 py-3">
-                            <div class="font-medium text-slate-900">{{ $property->building_name }}</div>
+                            <div>
+                                <a href="{{ route('properties.show', $property) }}" class="font-medium text-brand-hover hover:underline">{{ $property->building_name }}</a>
+                            </div>
                             <div class="mt-0.5">
                                 <a href="{{ route('properties.show', $property) }}" class="text-xs font-medium text-brand-hover hover:underline">({{ $property->building_nick_name }})</a>
                             </div>

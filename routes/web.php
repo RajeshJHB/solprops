@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\BankController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\InvoiceImportController;
 use App\Http\Controllers\JournalTypeController;
 use App\Http\Controllers\LandlordBankAccountController;
 use App\Http\Controllers\LandlordController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\PropertyController;
 use App\Http\Controllers\PropertyDetailsController;
 use App\Http\Controllers\RentalPortfolioController;
 use App\Http\Controllers\RoleController;
+use App\Http\Controllers\StatementController;
 use App\Http\Controllers\TenantAttachmentController;
 use App\Http\Controllers\TenantController;
 use App\Http\Controllers\TenantPersonController;
@@ -48,7 +50,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/reset-password', [ResetPasswordController::class, 'reset'])->name('password.update');
 });
 
-Route::post('/logout', [LoginController::class, 'logout'])->name('logout')->middleware('auth');
+Route::match(['get', 'post'], '/logout', [LoginController::class, 'logout'])->name('logout')->middleware('auth');
 
 // Email Verification Routes (guest — user must not be logged in)
 Route::get('/email/verify', [EmailVerificationController::class, 'notice'])->name('verification.notice');
@@ -85,14 +87,13 @@ Route::middleware(['auth', 'verified'])->prefix('user-roles')->name('user-roles.
     Route::get('/', [UserRoleController::class, 'index'])->name('index');
     Route::post('/bulk-update', [UserRoleController::class, 'bulkUpdate'])->name('bulk-update');
     Route::put('/{user}', [UserRoleController::class, 'update'])->name('update');
-    Route::put('/{user}/portfolio', [UserRoleController::class, 'assignPortfolio'])->name('portfolio');
     Route::delete('/{user}', [UserRoleController::class, 'destroy'])->name('destroy');
 });
 
 // Manual licence management (Role Manager only)
 Route::middleware(['auth', 'verified'])->prefix('licences')->name('licences.')->group(function () {
     Route::get('/', [LicenceController::class, 'index'])->name('index');
-    Route::put('/{propertyManager}', [LicenceController::class, 'update'])->name('update');
+    Route::put('/{user}', [LicenceController::class, 'update'])->name('update');
 });
 
 // Rental portfolios (Property Managers; Role Managers can allocate across users)
@@ -111,6 +112,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::resource('managers', ManagerController::class)->except(['show', 'create', 'edit']);
     Route::put('invoices/utility-profile', [InvoiceController::class, 'updateUtilityProfile'])->name('invoices.utility-profile.update');
     Route::resource('invoices', InvoiceController::class)->only(['create', 'store', 'show', 'edit', 'update']);
+    Route::get('statements', [StatementController::class, 'create'])->name('statements.create');
+    Route::get('statements/account', [StatementController::class, 'show'])->name('statements.show');
     Route::redirect('journal-types', '/debit-types');
     Route::get('debit-types', [JournalTypeController::class, 'debits'])->name('debit-types.index');
     Route::get('credit-types', [JournalTypeController::class, 'credits'])->name('credit-types.index');
@@ -142,11 +145,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('property-details/rental-ids', [PropertyDetailsController::class, 'rentalIds'])->name('property-details.rental-ids');
     Route::get('property-details/rental-ids/{unitLease}/edit', [UnitLeaseController::class, 'edit'])->name('property-details.rental-ids.edit');
     Route::put('property-details/rental-ids/{unitLease}', [UnitLeaseController::class, 'update'])->name('property-details.rental-ids.update');
+    Route::get('property-details/rental-ids/{unitLease}/invoices/import', [InvoiceImportController::class, 'create'])->name('property-details.rental-ids.invoices.import');
+    Route::post('property-details/rental-ids/{unitLease}/invoices/import', [InvoiceImportController::class, 'store'])->name('property-details.rental-ids.invoices.import.store');
     Route::get('property-details/{property}', [PropertyDetailsController::class, 'show'])->name('property-details.show');
     Route::resource('units', UnitController::class)->except(['show']);
     Route::put('units/{unit}/utility-profile', [UnitController::class, 'updateUtilityProfile'])->name('units.utility-profile.update');
     Route::post('units/{unit}/start-new-lease', [UnitController::class, 'startNewLease'])->name('units.start-new-lease');
     Route::post('units/{unit}/deactivate', [UnitController::class, 'deactivate'])->name('units.deactivate');
+    Route::post('units/{unit}/delete-lease', [UnitController::class, 'deleteLease'])->name('units.delete-lease');
     Route::post('units/{unit}/lease-documents', [UnitLeaseDocumentController::class, 'store'])->name('units.lease-documents.store');
     Route::get('units/{unit}/lease-documents/{document}', [UnitLeaseDocumentController::class, 'download'])->name('units.lease-documents.download');
     Route::get('units/{unit}/lease-documents/{document}/preview', [UnitLeaseDocumentController::class, 'preview'])->name('units.lease-documents.preview');

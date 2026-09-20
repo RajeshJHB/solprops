@@ -11,6 +11,7 @@ use App\Models\Property;
 use App\Models\PropertyManager;
 use App\Models\Unit;
 use App\Models\UnitLease;
+use App\Support\PropertyDetailsRow;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,21 +43,15 @@ class PropertyDetailsController extends Controller implements HasMiddleware
 
         $units = $this->visibleUnits($request)
             ->with(['property', 'landlord', 'tenant'])
-            ->get()
-            ->sortBy(function (Unit $unit) use ($sort): string|int {
-                return match ($sort) {
-                    'building' => mb_strtolower($unit->buildingName().' '.$unit->buildingNickName()),
-                    'address' => mb_strtolower($unit->main_address ?: $unit->property?->building_address ?: ''),
-                    'rental' => (int) ($unit->unit_custom_id ?: 0),
-                    'tenant' => mb_strtolower($unit->tenant?->displayName() ?: 'vacant'),
-                    'status' => $unit->leaseStatusLabel(),
-                    default => mb_strtolower($unit->displayName()),
-                };
-            }, descending: $direction === 'desc')
-            ->values();
+            ->get();
+
+        $deletedLeases = $this->visibleUnitLeases($request)
+            ->deletedOnExistingProperty()
+            ->with(['property', 'unit', 'tenant'])
+            ->get();
 
         return view('property-details.index', [
-            'units' => $units,
+            'rows' => PropertyDetailsRow::collect($units, $deletedLeases, $sort, $direction),
             'sort' => $sort,
             'direction' => $direction,
         ]);

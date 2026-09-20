@@ -231,7 +231,7 @@
                 </div>
                 <div>
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Current tenant</p>
-                    <p class="mt-1 font-medium">{{ $selectedLease->tenant?->displayName() ?: 'Vacant' }}</p>
+                    <p class="mt-1 font-medium">{{ $selectedLease->occupantLabel() }}</p>
                 </div>
                 <div>
                     <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Property</p>

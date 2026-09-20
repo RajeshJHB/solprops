@@ -25,6 +25,8 @@ class UnitFactory extends Factory
             'manager_id' => null,
             'landlord_bank_account_id' => null,
             'tenant_id' => null,
+            'for_business' => false,
+            'business_name' => null,
             'unit_custom_id' => null,
             'unit_name' => null,
             'main_address' => fake()->streetAddress(),

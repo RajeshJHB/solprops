@@ -13,6 +13,7 @@ use App\Models\PropertyManager;
 use App\Models\Tenant;
 use App\Models\Unit;
 use App\Models\UnitLease;
+use App\Models\User;
 use App\Support\DefaultJournalTypes;
 use App\Support\UnitLeaseDocumentUploader;
 use Illuminate\Http\RedirectResponse;
@@ -42,6 +43,11 @@ class UnitLeaseController extends Controller implements HasMiddleware
 
         $workspace = $this->workspaceForLease($request, $unitLease);
         $formUnit = $this->formUnit($unitLease);
+        $leaseMode = 'edit';
+
+        if ($unitLease->property_deleted) {
+            $leaseMode = $request->query('lease_mode') === 'edit' ? 'edit' : 'view';
+        }
 
         return view('unit-leases.edit', [
             'lease' => $unitLease,
@@ -56,6 +62,9 @@ class UnitLeaseController extends Controller implements HasMiddleware
             'utilityProfileId' => $unitLease->utility_profile_id,
             ...$this->debitAndCreditTypes($workspace),
             'isCurrentRentalRecord' => $unitLease->isCurrentOnUnit(),
+            'leaseMode' => $leaseMode,
+            'canStartNewFromDeleted' => $unitLease->canStartNewLeaseOnUnit(),
+            'existingActiveLease' => $unitLease->existingActiveLeaseForIdentity(),
         ]);
     }
 
@@ -63,6 +72,12 @@ class UnitLeaseController extends Controller implements HasMiddleware
     {
         $this->ensureRentalAccess($request, 'unit_lease', $unitLease->id);
         $workspace = $this->workspaceForLease($request, $unitLease);
+
+        if ($unitLease->property_deleted) {
+            return redirect()
+                ->route('property-details.rental-ids', ['status' => 'deleted_prop'])
+                ->with('error', 'Deleted lease IDs cannot be reactivated.');
+        }
 
         $landlord = Landlord::query()->findOrFail($request->validated('landlord_id'));
         $this->ensurePortfolioOwns($workspace, $landlord->property_manager_id);
@@ -76,17 +91,29 @@ class UnitLeaseController extends Controller implements HasMiddleware
 
         $deactivated = $request->boolean('lease_deactivated');
         $monthToMonth = $request->boolean('month_to_month');
+        $keepExistingDeactivation = $unitLease->isCurrentOnUnit() && $unitLease->lease_deactivated;
+
+        if ($keepExistingDeactivation) {
+            $deactivated = true;
+        }
+
         $data = [
             'landlord_id' => $landlord->id,
             'landlord_bank_account_id' => $request->validated('landlord_bank_account_id'),
             'tenant_id' => $tenant?->id,
+            'for_business' => $request->boolean('for_business'),
+            'business_name' => $request->boolean('for_business') ? $request->validated('business_name') : null,
             'lease_start_date' => $request->validated('lease_start_date'),
             'lease_end_date' => $request->validated('lease_end_date'),
             'month_to_month' => $monthToMonth,
             'month_to_month_start_date' => $monthToMonth ? $request->validated('month_to_month_start_date') : null,
             'lease_deactivated' => $deactivated,
-            'lease_deactivated_on' => $deactivated ? $request->validated('lease_deactivated_on') : null,
-            'lease_end_reason' => $deactivated ? $request->validated('lease_end_reason') : null,
+            'lease_deactivated_on' => $deactivated
+                ? ($keepExistingDeactivation ? $unitLease->lease_deactivated_on : $request->validated('lease_deactivated_on'))
+                : null,
+            'lease_end_reason' => $deactivated
+                ? ($keepExistingDeactivation ? $unitLease->lease_end_reason : $request->validated('lease_end_reason'))
+                : null,
         ];
 
         if ($request->exists('manager_id')) {
@@ -103,7 +130,7 @@ class UnitLeaseController extends Controller implements HasMiddleware
         $unit = $unitLease->unit;
         $isCurrent = $unitLease->isCurrentOnUnit();
 
-        if ($isCurrent && $unit && $this->wouldConsumeActiveRentalSlot($workspace, $unit, $unit->unit_custom_id, $data['rental_active'])) {
+        if ($isCurrent && $unit && $this->wouldConsumeActiveRentalSlot($request->user(), $workspace, $unit, $unit->unit_custom_id, $data['rental_active'])) {
             return redirect()
                 ->back()
                 ->withInput()
@@ -222,6 +249,7 @@ class UnitLeaseController extends Controller implements HasMiddleware
     }
 
     private function wouldConsumeActiveRentalSlot(
+        User $user,
         PropertyManager $portfolio,
         Unit $unit,
         ?string $incomingRentalId,
@@ -239,7 +267,7 @@ class UnitLeaseController extends Controller implements HasMiddleware
             return false;
         }
 
-        return ! $portfolio->canAddActiveRental();
+        return ! $user->canAddActiveRental($portfolio);
     }
 
     /**

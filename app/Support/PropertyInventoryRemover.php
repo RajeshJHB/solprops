@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 class PropertyInventoryRemover
 {
     /**
-     * Remove a unit and keep its lease IDs as Deleted Prop. The building stays.
+     * Remove a unit and keep its lease IDs as Deleted. The building stays.
      */
     public function removeUnit(Unit $unit): bool
     {
@@ -27,7 +27,7 @@ class PropertyInventoryRemover
     }
 
     /**
-     * Remove a building and every property, keeping related lease IDs as Deleted Prop.
+     * Remove a building and every property, keeping related lease IDs as Deleted.
      */
     public function removeProperty(Property $property): void
     {
@@ -73,19 +73,6 @@ class PropertyInventoryRemover
 
     private function archiveLease(UnitLease $lease, ?Property $property, ?Unit $unit): void
     {
-        if ($lease->property_deleted) {
-            return;
-        }
-
-        $lease->forceFill([
-            'archived_property_nick_name' => $property?->building_nick_name ?? 'None',
-            'archived_property_name' => $property?->building_name ?? 'None',
-            'archived_unit_name' => $unit?->displayName(),
-            'archived_unit_address' => $unit?->unit_address,
-            'property_deleted' => true,
-            'rental_active' => false,
-            'property_id' => null,
-            'unit_id' => null,
-        ])->save();
+        $lease->markDeleted($property, $unit, detachProperty: true);
     }
 }

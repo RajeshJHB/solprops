@@ -251,7 +251,8 @@ test('opening a building shows only the main address and an edit action', functi
     $this->actingAs($user)
         ->get(route('properties.show', $property))
         ->assertSuccessful()
-        ->assertSee('Main address')
+        ->assertSee('View building')
+        ->assertSee('Address')
         ->assertSee('Edit')
         ->assertDontSee('Coffee Shop')
         ->assertDontSee('Chop Stix')
@@ -457,4 +458,86 @@ test('billing ref uniqueness can be checked live while adding a unit', function 
             'available' => true,
             'message' => 'Billing ref is available.',
         ]);
+});
+
+test('property name is required when adding a unit', function () {
+    [$user, $portfolio, $property, $landlord] = multiUnitManager();
+    $existing = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'unit_address' => 'Access',
+    ]);
+    activateUnitLeaseAccess($user, $existing, $landlord);
+
+    $this->actingAs($user)
+        ->from(route('properties.units.create', $property))
+        ->post(route('properties.units.store', $property), [
+            'unit_name' => '',
+            'unit_address' => 'Shop B',
+        ])
+        ->assertRedirect(route('properties.units.create', $property))
+        ->assertSessionHasErrors('unit_name');
+});
+
+test('property name must be unique for the main address', function () {
+    [$user, $portfolio, $property, $landlord] = multiUnitManager();
+    $existing = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'unit_name' => 'Shop Front',
+        'main_address' => $property->building_address,
+        'unit_address' => 'Shop A',
+    ]);
+    activateUnitLeaseAccess($user, $existing, $landlord);
+
+    $this->actingAs($user)
+        ->from(route('properties.units.create', $property))
+        ->post(route('properties.units.store', $property), [
+            'unit_name' => 'Shop Front',
+            'unit_address' => 'Shop B',
+        ])
+        ->assertRedirect(route('properties.units.create', $property))
+        ->assertSessionHasErrors('unit_name');
+
+    $this->actingAs($user)
+        ->put(route('properties.units.update', [$property, $existing]), [
+            'unit_name' => 'Shop Front',
+            'unit_address' => 'Shop A',
+        ])
+        ->assertRedirect(route('properties.units.show', [$property, $existing]))
+        ->assertSessionHasNoErrors();
+});
+
+test('the same property name can be used at a different main address', function () {
+    [$user, $portfolio, $property, $landlord] = multiUnitManager();
+    $otherBuilding = Property::factory()->for($portfolio)->create([
+        'unit_configuration' => UnitConfiguration::Multiple,
+        'building_address' => '99 Other Road',
+    ]);
+    Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $otherBuilding->id,
+        'landlord_id' => $landlord->id,
+        'unit_name' => 'Shop Front',
+        'main_address' => '99 Other Road',
+        'unit_address' => 'Shop A',
+    ]);
+    $existing = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'unit_address' => 'Access',
+        'main_address' => $property->building_address,
+    ]);
+    activateUnitLeaseAccess($user, $existing, $landlord);
+
+    $this->actingAs($user)
+        ->post(route('properties.units.store', $property), [
+            'unit_name' => 'Shop Front',
+            'unit_address' => 'Shop B',
+        ])
+        ->assertRedirect(route('property-details.index'))
+        ->assertSessionHasNoErrors();
 });

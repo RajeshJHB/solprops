@@ -33,12 +33,7 @@ class AdminUserSeeder extends Seeder
             );
         }
 
-        foreach (AppRole::cases() as $role) {
-            Role::query()->firstOrCreate(
-                ['number' => $role->value],
-                ['name' => $role->label()]
-            );
-        }
+        Role::ensureSystemRoles();
 
         $user = User::query()->updateOrCreate(
             ['email' => $email],

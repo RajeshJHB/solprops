@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class Unit extends Model
 {
@@ -33,6 +34,8 @@ class Unit extends Model
         'manager_id',
         'landlord_bank_account_id',
         'tenant_id',
+        'for_business',
+        'business_name',
         'unit_custom_id',
         'rental_active',
         'lease_start_date',
@@ -64,6 +67,7 @@ class Unit extends Model
     {
         return [
             'rental_active' => 'boolean',
+            'for_business' => 'boolean',
             'month_to_month' => 'boolean',
             'lease_deactivated' => 'boolean',
             'lease_end_reason' => LeaseEndReason::class,
@@ -130,6 +134,7 @@ class Unit extends Model
 
         return $this->leases()
             ->where('rental_id', $this->unit_custom_id)
+            ->where('property_deleted', false)
             ->first();
     }
 
@@ -239,6 +244,32 @@ class Unit extends Model
         return ! $this->isLeaseLocked();
     }
 
+    public function existingActiveLeaseForIdentity(): ?UnitLease
+    {
+        $this->loadMissing('property');
+
+        return UnitLease::activeForPropertyIdentity(
+            (int) $this->property_manager_id,
+            (string) $this->unit_name,
+            $this->buildingNickName(),
+            $this->currentLease()?->id,
+        );
+    }
+
+    public function canDeleteCurrentLease(): bool
+    {
+        return $this->lease_deactivated
+            && filled($this->unit_custom_id)
+            && $this->currentLease() !== null;
+    }
+
+    public function canDeactivateCurrentLease(): bool
+    {
+        return $this->isLeaseLocked()
+            && filled($this->unit_custom_id)
+            && $this->currentLease() !== null;
+    }
+
     public function deletingWouldRemoveProperty(): bool
     {
         return false;
@@ -282,6 +313,32 @@ class Unit extends Model
         return $query->exists();
     }
 
+    public static function propertyNameIsTaken(
+        int $workspaceId,
+        string $propertyName,
+        ?int $buildingId,
+        ?string $mainAddress,
+        ?int $ignoreUnitId = null,
+    ): bool {
+        $query = static::query()
+            ->where('property_manager_id', $workspaceId)
+            ->where('unit_name', $propertyName);
+
+        if ($ignoreUnitId) {
+            $query->whereKeyNot($ignoreUnitId);
+        }
+
+        if (filled($mainAddress)) {
+            $query->where('main_address', $mainAddress);
+        } elseif ($buildingId) {
+            $query->where('property_id', $buildingId);
+        } else {
+            return false;
+        }
+
+        return $query->exists();
+    }
+
     public function isBlankLease(): bool
     {
         return ! $this->isLeaseLocked()
@@ -292,13 +349,15 @@ class Unit extends Model
             && ! $this->lease_deactivated;
     }
 
-    public function startNewLease(): void
+    public function startNewLease(bool $assignNewRentalId = false): void
     {
         $this->loadMissing('leaseDocuments');
         $this->deleteLeaseDocuments();
 
-        $this->forceFill([
+        $attributes = [
             'tenant_id' => null,
+            'for_business' => false,
+            'business_name' => null,
             'landlord_bank_account_id' => null,
             'lease_start_date' => null,
             'lease_end_date' => null,
@@ -308,7 +367,46 @@ class Unit extends Model
             'lease_deactivated_on' => null,
             'lease_end_reason' => null,
             'rental_active' => false,
-        ])->save();
+        ];
+
+        if ($assignNewRentalId) {
+            $attributes['unit_custom_id'] = null;
+        }
+
+        $this->forceFill($attributes)->save();
+    }
+
+    public function deleteCurrentLease(): void
+    {
+        DB::transaction(function (): void {
+            $lease = $this->currentLease();
+
+            if ($lease === null || $lease->property_deleted) {
+                return;
+            }
+
+            $this->loadMissing('property');
+            $lease->markDeleted($this->property, $this);
+
+            $this->loadMissing('leaseDocuments');
+            $this->deleteLeaseDocuments();
+
+            $this->forceFill([
+                'tenant_id' => null,
+                'for_business' => false,
+                'business_name' => null,
+                'landlord_bank_account_id' => null,
+                'lease_start_date' => null,
+                'lease_end_date' => null,
+                'month_to_month' => false,
+                'month_to_month_start_date' => null,
+                'lease_deactivated' => false,
+                'lease_deactivated_on' => null,
+                'lease_end_reason' => null,
+                'rental_active' => false,
+                'unit_custom_id' => null,
+            ])->save();
+        });
     }
 
     public function deactivateLease(string $deactivatedOn, LeaseEndReason $reason): void
@@ -391,6 +489,17 @@ class Unit extends Model
         }
 
         return 'Unnamed unit';
+    }
+
+    public function occupantLabel(): string
+    {
+        $tenantName = $this->tenant?->displayName() ?: 'Vacant';
+
+        if ($this->for_business && filled($this->business_name)) {
+            return $this->business_name.($tenantName === 'Vacant' ? '' : ' · '.$tenantName);
+        }
+
+        return $tenantName;
     }
 
     public static function isSequentialRentalId(?string $rentalId): bool

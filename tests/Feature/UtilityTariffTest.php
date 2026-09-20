@@ -159,7 +159,17 @@ test('utility types sit under rental portfolios in the user menu for property ma
         ->get(route('dashboard'))
         ->assertSuccessful()
         ->assertSee('Finance')
+        ->assertSee('SetUp')
         ->assertSeeInOrder([
+            'SetUp',
+            'Finance',
+            'Debit types',
+            'Credit types',
+            'Banks',
+            'Properties',
+            'Managers',
+            'Landlords',
+            'Tenants',
             'Rental portfolios',
             'Utility profiles',
         ])
@@ -176,7 +186,17 @@ test('utility types sit under rental portfolios in the user menu for role manage
     $html = $this->actingAs($user->fresh(['roles']))
         ->get(route('dashboard'))
         ->assertSuccessful()
+        ->assertSee('SetUp')
         ->assertSeeInOrder([
+            'SetUp',
+            'Finance',
+            'Debit types',
+            'Credit types',
+            'Banks',
+            'Properties',
+            'Managers',
+            'Landlords',
+            'Tenants',
             'Rental portfolios',
             'Utility profiles',
         ])
@@ -192,6 +212,7 @@ test('landlords cannot configure utility types', function () {
     $this->actingAs($user->fresh(['roles']))
         ->get(route('dashboard'))
         ->assertSuccessful()
+        ->assertDontSee('SetUp')
         ->assertDontSee('Utility profiles')
         ->assertDontSee(route('utility-profiles.index'), false);
 
@@ -207,6 +228,7 @@ test('tenants cannot configure utility types', function () {
     $this->actingAs($user->fresh(['roles']))
         ->get(route('dashboard'))
         ->assertSuccessful()
+        ->assertDontSee('SetUp')
         ->assertDontSee('Utility profiles')
         ->assertDontSee(route('utility-profiles.index'), false);
 

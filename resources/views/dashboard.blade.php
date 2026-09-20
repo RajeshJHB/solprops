@@ -10,87 +10,104 @@
         ? $user->activeRentalPortfolio
         : null;
 @endphp
-<div class="rounded-lg border border-slate-200 bg-white p-6">
-    <div class="mb-6">
-        <h1 class="text-3xl font-bold tracking-tight text-slate-900">SolProps</h1>
-        <p class="text-sm font-medium text-brand-hover">Property Manager</p>
-    </div>
-
-    <div class="space-y-4">
-        <div class="rounded-lg border border-cyan-100 bg-brand-soft p-4">
-            <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-500">Active portfolio</h3>
-            <p class="mt-1 text-sm text-slate-600">
-                Select a portfolio to unlock its buildings and lease IDs.
-                A Role Manager allocates portfolios and lease IDs to your account.
-            </p>
-
-            @if($portfolios->isNotEmpty())
-                <form method="POST" action="{{ route('portfolio.active') }}" class="mt-3" id="active-portfolio-form">
-                    @csrf
-                    @method('PUT')
-                    <label for="active_rental_portfolio_id" class="mb-1 block text-xs font-medium text-slate-600">Portfolio</label>
-                    <select
-                        name="active_rental_portfolio_id"
-                        id="active_rental_portfolio_id"
-                        class="w-full max-w-md rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
-                        onchange="this.form.submit()"
-                    >
-                        <option value="">— Select a portfolio —</option>
-                        @foreach($portfolios as $portfolio)
-                            <option
-                                value="{{ $portfolio->id }}"
-                                @selected($activePortfolio && (int) $activePortfolio->id === (int) $portfolio->id)
-                            >
-                                {{ $portfolio->name }}
-                            </option>
-                        @endforeach
-                    </select>
-                </form>
-                @error('active_rental_portfolio_id')
-                    <p class="mt-2 text-sm text-red-600">{{ $message }}</p>
-                @enderror
-            @else
-                <p class="mt-2 text-sm text-slate-600">
-                    No rental portfolios have been allocated to you yet. Ask a Role Manager to assign one.
-                </p>
-            @endif
-        </div>
-
-        @if($activePortfolio)
-            <div class="rounded-lg border border-slate-200 bg-white p-4">
-                <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-500">Available in {{ $activePortfolio->name }}</h3>
-                <p class="mt-1 text-sm text-slate-600">
-                    These buildings and lease IDs are included in your selected portfolio.
-                </p>
-
-                <div class="mt-4 grid gap-3 sm:grid-cols-2">
-                    <a
-                        href="{{ route('property-details.index') }}"
-                        class="rounded-lg border border-slate-200 px-4 py-3 transition-colors hover:border-brand hover:bg-brand-soft"
-                    >
-                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Buildings</p>
-                        <p class="mt-1 text-2xl font-bold text-slate-900">{{ $buildingCount }}</p>
-                        <p class="mt-1 text-sm text-brand-hover">Browse buildings</p>
-                    </a>
-                    <a
-                        href="{{ route('property-details.rental-ids') }}"
-                        class="rounded-lg border border-slate-200 px-4 py-3 transition-colors hover:border-brand hover:bg-brand-soft"
-                    >
-                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Lease IDs</p>
-                        <p class="mt-1 text-2xl font-bold text-slate-900">{{ $rentalIdCount }}</p>
-                        <p class="mt-1 text-sm text-brand-hover">Browse lease IDs</p>
-                    </a>
-                </div>
-            </div>
-        @elseif($portfolios->isNotEmpty())
-            <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                Select a portfolio above to access buildings and lease IDs.
-            </div>
-        @endif
-    </div>
-
+<div class="space-y-6">
     @if(session('success'))
-        <div class="mt-4 rounded border border-cyan-200 bg-brand-soft px-4 py-3 text-sm">{{ session('success') }}</div>
+        <div class="rounded border border-cyan-200 bg-brand-soft px-4 py-3 text-sm">{{ session('success') }}</div>
     @endif
+
+    <div class="rounded-lg border border-slate-200 bg-white p-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <p class="text-sm font-medium text-brand-hover">Property Manager</p>
+                <h1 class="text-3xl font-bold tracking-tight text-slate-900">{{ $user->name }}</h1>
+            </div>
+
+            <div class="w-full sm:w-80">
+                @if($portfolios->isNotEmpty())
+                    <form method="POST" action="{{ route('portfolio.active') }}" id="active-portfolio-form">
+                        @csrf
+                        @method('PUT')
+                        <label for="active_rental_portfolio_id" class="mb-1 block text-xs font-medium text-slate-600">Portfolio</label>
+                        <select
+                            name="active_rental_portfolio_id"
+                            id="active_rental_portfolio_id"
+                            class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
+                            onchange="this.form.submit()"
+                        >
+                            <option value="">— Select a portfolio —</option>
+                            @foreach($portfolios as $portfolio)
+                                <option
+                                    value="{{ $portfolio->id }}"
+                                    @selected($activePortfolio && (int) $activePortfolio->id === (int) $portfolio->id)
+                                >
+                                    {{ $portfolio->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </form>
+                    @error('active_rental_portfolio_id')
+                        <p class="mt-2 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+                @else
+                    <p class="text-sm text-slate-600">
+                        No rental portfolios have been allocated to you yet. Ask a Role Manager to assign one.
+                    </p>
+                @endif
+            </div>
+        </div>
+    </div>
+
+    <div class="rounded-lg border border-slate-200 bg-white p-6">
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-sm">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th class="px-3 py-2 text-left font-semibold">Building Name</th>
+                        <th class="px-3 py-2 text-left font-semibold">Building Nickname</th>
+                        <th class="px-3 py-2 text-left font-semibold">Property Name</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse($units as $unit)
+                        <tr>
+                            <td class="px-3 py-3 font-medium text-slate-900">
+                                @if($unit->property)
+                                    <a href="{{ route('properties.show', $unit->property) }}" class="text-brand-hover hover:underline">{{ $unit->buildingName() }}</a>
+                                @else
+                                    {{ $unit->buildingName() }}
+                                @endif
+                            </td>
+                            <td class="px-3 py-3 text-slate-700">
+                                @if($unit->property)
+                                    <a href="{{ route('properties.show', $unit->property) }}" class="text-brand-hover hover:underline">{{ $unit->buildingNickName() }}</a>
+                                @else
+                                    {{ $unit->buildingNickName() }}
+                                @endif
+                            </td>
+                            <td class="px-3 py-3 font-medium">
+                                @if($unit->property)
+                                    <a href="{{ route('properties.units.show', [$unit->property, $unit]) }}" class="text-brand-hover hover:underline">{{ $unit->displayName() }}</a>
+                                @else
+                                    {{ $unit->displayName() }}
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="3" class="px-3 py-8 text-center text-slate-500">
+                                @if($activePortfolio)
+                                    No properties in this portfolio yet.
+                                @elseif($portfolios->isNotEmpty())
+                                    Select a portfolio to see its buildings and properties.
+                                @else
+                                    No properties to show yet.
+                                @endif
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
 </div>
 @endsection

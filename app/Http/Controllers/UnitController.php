@@ -7,6 +7,7 @@ use App\Enums\LeaseEndReason;
 use App\Http\Controllers\Concerns\ResolvesPortfolio;
 use App\Http\Middleware\EnsurePropertyManager;
 use App\Http\Requests\UnitDeactivateRequest;
+use App\Http\Requests\UnitDeleteLeaseRequest;
 use App\Http\Requests\UnitLeaseUtilityProfileUpdateRequest;
 use App\Http\Requests\UnitStoreRequest;
 use App\Http\Requests\UnitUpdateRequest;
@@ -19,6 +20,7 @@ use App\Models\RentalPortfolio;
 use App\Models\Tenant;
 use App\Models\Unit;
 use App\Models\UnitLease;
+use App\Models\User;
 use App\Models\UtilityProfile;
 use App\Support\ActiveRentalScope;
 use App\Support\DefaultJournalTypes;
@@ -85,6 +87,8 @@ class UnitController extends Controller implements HasMiddleware
             'landlord_id',
             'landlord_bank_account_id',
             'tenant_id',
+            'for_business',
+            'business_name',
             'lease_start_date',
             'lease_end_date',
             'month_to_month',
@@ -107,9 +111,13 @@ class UnitController extends Controller implements HasMiddleware
 
         $data['property_manager_id'] = $property->property_manager_id;
         $data['month_to_month'] = $request->boolean('month_to_month');
+        $data['for_business'] = $request->boolean('for_business');
         $data['lease_deactivated'] = $request->boolean('lease_deactivated');
         if (! $data['month_to_month']) {
             $data['month_to_month_start_date'] = null;
+        }
+        if (! $data['for_business']) {
+            $data['business_name'] = null;
         }
         if (! $data['lease_deactivated']) {
             $data['lease_deactivated_on'] = null;
@@ -128,7 +136,7 @@ class UnitController extends Controller implements HasMiddleware
             $data['lease_deactivated'],
         );
 
-        if ($this->wouldConsumeActiveRentalSlot($portfolio, null, $data['unit_custom_id'], $data['rental_active'])) {
+        if ($this->wouldConsumeActiveRentalSlot($request->user(), $portfolio, null, $data['unit_custom_id'], $data['rental_active'])) {
             return redirect()
                 ->back()
                 ->withInput()
@@ -181,8 +189,10 @@ class UnitController extends Controller implements HasMiddleware
             ...$this->debitAndCreditTypes($portfolio),
             'lockProperty' => true,
             'leaseMode' => $leaseMode,
+            'lease' => $lease,
             'from' => $from,
             'backUrl' => LeaseScreenReturn::backUrl($from),
+            'existingActiveLease' => $unit->existingActiveLeaseForIdentity(),
         ]);
     }
 
@@ -195,6 +205,8 @@ class UnitController extends Controller implements HasMiddleware
             'landlord_id',
             'landlord_bank_account_id',
             'tenant_id',
+            'for_business',
+            'business_name',
             'lease_start_date',
             'lease_end_date',
             'month_to_month',
@@ -215,9 +227,6 @@ class UnitController extends Controller implements HasMiddleware
         $renewing = $request->boolean('renewing');
         if ($renewing) {
             $data['tenant_id'] = $unit->tenant_id;
-            $data['lease_deactivated'] = false;
-            $data['lease_deactivated_on'] = null;
-            $data['lease_end_reason'] = null;
         }
 
         $tenant = null;
@@ -227,13 +236,29 @@ class UnitController extends Controller implements HasMiddleware
         }
 
         $data['month_to_month'] = $request->boolean('month_to_month');
-        $data['lease_deactivated'] = $request->boolean('lease_deactivated') && ! $renewing;
         if (! $data['month_to_month']) {
             $data['month_to_month_start_date'] = null;
         }
-        if (! $data['lease_deactivated']) {
+
+        $data['for_business'] = $request->boolean('for_business');
+        if (! $data['for_business']) {
+            $data['business_name'] = null;
+        }
+
+        if ($renewing) {
+            $data['lease_deactivated'] = false;
             $data['lease_deactivated_on'] = null;
             $data['lease_end_reason'] = null;
+        } elseif ($unit->lease_deactivated) {
+            $data['lease_deactivated'] = true;
+            $data['lease_deactivated_on'] = $unit->lease_deactivated_on;
+            $data['lease_end_reason'] = $unit->lease_end_reason;
+        } else {
+            $data['lease_deactivated'] = $request->boolean('lease_deactivated');
+            if (! $data['lease_deactivated']) {
+                $data['lease_deactivated_on'] = null;
+                $data['lease_end_reason'] = null;
+            }
         }
         $data['rental_active'] = Unit::isLeaseActive(
             $data['month_to_month'],
@@ -273,7 +298,7 @@ class UnitController extends Controller implements HasMiddleware
             }
         }
 
-        if ($this->wouldConsumeActiveRentalSlot($portfolio, $unit, $data['unit_custom_id'], $data['rental_active'])) {
+        if ($this->wouldConsumeActiveRentalSlot($request->user(), $portfolio, $unit, $data['unit_custom_id'], $data['rental_active'])) {
             return redirect()
                 ->back()
                 ->withInput()
@@ -321,7 +346,7 @@ class UnitController extends Controller implements HasMiddleware
 
         return redirect()
             ->route('property-details.index')
-            ->with('success', 'Property deleted. Lease IDs were kept as Deleted Prop.');
+            ->with('success', 'Property deleted. Lease IDs were kept as Deleted.');
     }
 
     public function startNewLease(Request $request, Unit $unit): RedirectResponse
@@ -335,7 +360,7 @@ class UnitController extends Controller implements HasMiddleware
         }
 
         UnitLease::syncFromUnit($unit);
-        $unit->startNewLease();
+        $unit->startNewLease($request->boolean('new_rental_id'));
 
         return redirect()
             ->route('units.edit', $this->leaseScreenRoute($request, $unit, ['lease_mode' => 'new']))
@@ -355,6 +380,19 @@ class UnitController extends Controller implements HasMiddleware
         return redirect()
             ->route('units.edit', $this->leaseScreenRoute($request, $unit))
             ->with('success', 'Lease deactivated.');
+    }
+
+    public function deleteLease(UnitDeleteLeaseRequest $request, Unit $unit): RedirectResponse
+    {
+        $this->ensureRentalAccess($request, 'unit', $unit->id);
+
+        $rentalId = $unit->unit_custom_id;
+        $unit->deleteCurrentLease();
+        $unit->load('property');
+
+        return redirect()
+            ->route('units.edit', $this->leaseScreenRoute($request, $unit))
+            ->with('success', 'Lease ID '.$rentalId.' was marked Deleted and cannot be reactivated.');
     }
 
     public function updateUtilityProfile(UnitLeaseUtilityProfileUpdateRequest $request, Unit $unit): RedirectResponse
@@ -513,6 +551,7 @@ class UnitController extends Controller implements HasMiddleware
     }
 
     private function wouldConsumeActiveRentalSlot(
+        User $user,
         PropertyManager $portfolio,
         ?Unit $unit,
         ?string $incomingRentalId,
@@ -531,6 +570,6 @@ class UnitController extends Controller implements HasMiddleware
             return false;
         }
 
-        return ! $portfolio->canAddActiveRental();
+        return ! $user->canAddActiveRental($portfolio);
     }
 }

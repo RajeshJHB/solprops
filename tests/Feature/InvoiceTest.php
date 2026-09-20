@@ -191,8 +191,8 @@ test('the invoice top line uses the lease manager name instead of the workspace 
     $user = invoiceManager();
     $workspace = $user->propertyManager;
     $workspace->forceFill([
-        'display_name' => 'Rajesh_b',
-        'nickname' => 'Rajesh_b',
+        'display_name' => 'WorkspaceNick',
+        'nickname' => 'WorkspaceNick',
     ])->save();
     $lease = invoiceLeaseFor($user, '7', 'Maple');
     $manager = Manager::factory()->for($workspace)->create([
@@ -236,7 +236,7 @@ test('the invoice top line uses the lease manager name instead of the workspace 
         ->assertDontSee('1 Quay Street')
         ->assertDontSee('Tel: 021 000 1111')
         ->assertDontSee('021 000 1111')
-        ->assertDontSee('Rajesh_b');
+        ->assertDontSee('WorkspaceNick');
 });
 
 test('the invoice deposit ref uses the billing ref', function () {
@@ -275,6 +275,105 @@ test('the invoice deposit ref uses the billing ref', function () {
         ->assertSee('Property Name:')
         ->assertSee('Deposit Ref:')
         ->assertSee('CHU1A');
+});
+
+test('the invoice to block puts a person business name above the tenant', function () {
+    $user = invoiceManager();
+    $lease = invoiceLeaseFor($user, '31', 'Harbour');
+    $lease->forceFill([
+        'for_business' => true,
+        'business_name' => 'River Cafe',
+    ])->save();
+    $lease->unit()->update([
+        'for_business' => true,
+        'business_name' => 'River Cafe',
+    ]);
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful();
+
+    $rent = JournalType::query()->where('slug', 'rent')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post(route('invoices.store'), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-28',
+            'invoice_month' => '2026-09',
+            'lines' => [[
+                'kind' => JournalKind::Debit->value,
+                'entry_date' => '2026-09-01',
+                'journal_type_id' => $rent->id,
+                'amount' => '1000.00',
+            ]],
+        ]);
+
+    $invoice = Invoice::query()->first();
+
+    expect($invoice)->not->toBeNull()
+        ->and($invoice->header()['tenant_name'])->toBe('River Cafe')
+        ->and($invoice->header()['tenant_person_name'])->toBe('Ivy Invoice');
+
+    $this->actingAs($user)
+        ->get(route('invoices.show', $invoice))
+        ->assertSuccessful()
+        ->assertSee('TO:')
+        ->assertSee('River Cafe')
+        ->assertSee('Ivy Invoice')
+        ->assertDontSee('River Cafe · Ivy Invoice');
+});
+
+test('the invoice to block does not split a company tenant onto two lines', function () {
+    $user = invoiceManager();
+    $lease = invoiceLeaseFor($user, '32', 'Dockside');
+    $lease->tenant()->update([
+        'company_name' => 'Harbour Stores Pty',
+        'company_registration_number' => '2020/111',
+    ]);
+    $lease->forceFill([
+        'for_business' => true,
+        'business_name' => 'Harbour Stores Pty',
+    ])->save();
+    $lease->unit()->update([
+        'for_business' => true,
+        'business_name' => 'Harbour Stores Pty',
+    ]);
+    activateRentalPortfolioFor($user, [$lease]);
+
+    $this->actingAs($user)
+        ->get(route('invoices.create', ['unit_lease_id' => $lease->id]))
+        ->assertSuccessful();
+
+    $rent = JournalType::query()->where('slug', 'rent')->firstOrFail();
+
+    $this->actingAs($user)
+        ->post(route('invoices.store'), [
+            'unit_lease_id' => $lease->id,
+            'invoice_date' => '2026-08-28',
+            'invoice_month' => '2026-09',
+            'lines' => [[
+                'kind' => JournalKind::Debit->value,
+                'entry_date' => '2026-09-01',
+                'journal_type_id' => $rent->id,
+                'amount' => '1000.00',
+            ]],
+        ]);
+
+    $invoice = Invoice::query()->first();
+
+    expect($invoice)->not->toBeNull()
+        ->and($invoice->header()['tenant_name'])->toBe('Harbour Stores Pty')
+        ->and($invoice->header()['tenant_person_name'])->toBeNull();
+
+    $html = $this->actingAs($user)
+        ->get(route('invoices.show', $invoice))
+        ->assertSuccessful()
+        ->assertSee('TO:')
+        ->assertSee('Harbour Stores Pty')
+        ->getContent();
+
+    expect(substr_count($html, 'Ivy Invoice'))->toBe(0);
 });
 
 test('charged utility is debited to the invoice total', function () {

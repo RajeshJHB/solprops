@@ -41,7 +41,6 @@
                     <tr class="bg-gray-100">
                         <th class="px-4 py-2 border-b text-left align-top">User Name</th>
                         <th class="px-4 py-2 border-b text-left align-top">Email</th>
-                        <th class="px-4 py-2 border-b text-left align-top">Active portfolio</th>
                         <th class="px-4 py-2 border-b text-left align-top">Assign Roles</th>
                         <th class="px-4 py-2 border-b text-left align-top">Actions</th>
                     </tr>
@@ -51,27 +50,6 @@
                         <tr>
                             <td class="px-4 py-2 border-b">{{ $user->name }}</td>
                             <td class="px-4 py-2 border-b">{{ $user->email }}</td>
-                            <td class="px-4 py-2 border-b">
-                                <select
-                                    name="users[{{ $user->id }}][active_rental_portfolio_id]"
-                                    class="portfolio-select rounded border border-gray-300 px-2 py-1 text-sm"
-                                    data-user-id="{{ $user->id }}"
-                                    data-original-value="{{ $user->active_rental_portfolio_id }}"
-                                >
-                                    <option value="">—</option>
-                                    @foreach($user->rentalPortfolios as $portfolio)
-                                        <option
-                                            value="{{ $portfolio->id }}"
-                                            @selected((int) $user->active_rental_portfolio_id === (int) $portfolio->id)
-                                        >
-                                            {{ $portfolio->name }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                                @if($user->rentalPortfolios->isEmpty())
-                                    <p class="mt-1 text-xs text-gray-500">No rental portfolios allocated</p>
-                                @endif
-                            </td>
                             <td class="px-4 py-2 border-b">
                                 <div class="space-y-2">
                                     @php
@@ -120,7 +98,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="px-4 py-2 text-center text-gray-500">No users found</td>
+                            <td colspan="4" class="px-4 py-2 text-center text-gray-500">No users found</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -160,7 +138,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const originalState = {};
     const checkboxes = document.querySelectorAll('.role-checkbox-input');
-    const portfolioSelects = document.querySelectorAll('.portfolio-select');
 
     checkboxes.forEach(checkbox => {
         const userId = checkbox.closest('.role-checkbox').dataset.userId;
@@ -192,18 +169,6 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
 
-        portfolioSelects.forEach(select => {
-            const original = String(select.dataset.originalValue ?? '');
-            const current = String(select.value ?? '');
-
-            if (current !== original) {
-                hasChanges = true;
-                select.classList.add('border-yellow-500', 'bg-yellow-50');
-            } else {
-                select.classList.remove('border-yellow-500', 'bg-yellow-50');
-            }
-        });
-
         hasUnsavedChanges = hasChanges;
 
         if (hasUnsavedChanges) {
@@ -220,10 +185,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     checkboxes.forEach(checkbox => {
         checkbox.addEventListener('change', checkForChanges);
-    });
-
-    portfolioSelects.forEach(select => {
-        select.addEventListener('change', checkForChanges);
     });
 
     window.addEventListener('beforeunload', function(e) {

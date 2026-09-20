@@ -7,6 +7,7 @@
     $header = $invoice->header();
     $contacts = $header['contacts'] ?? [];
     $tenantName = $header['tenant_name'] ?? $invoice->tenant_name;
+    $tenantPersonName = $header['tenant_person_name'] ?? null;
     $tenant = $invoice->unitLease?->tenant;
     $tenantAddress = $header['tenant_address'] ?? $tenant?->other_address ?? $tenant?->work_address;
     $tenantEmail = $header['tenant_email'] ?? collect($contacts)->pluck('email')->first(fn ($email) => filled($email));
@@ -71,9 +72,12 @@
             <tr>
                 <td class="align-top border-r border-black px-3 py-2">
                     <p class="font-bold">TO:</p>
-                    <p class="font-bold italic">{{ $tenantName }}</p>
+                    <p class="font-bold">{{ $tenantName }}</p>
+                    @if(filled($tenantPersonName) && $tenantPersonName !== $tenantName)
+                        <p>{{ $tenantPersonName }}</p>
+                    @endif
                     @foreach($contacts as $contact)
-                        @if(!empty($contact['name']) && $contact['name'] !== $tenantName)
+                        @if(!empty($contact['name']) && $contact['name'] !== $tenantName && $contact['name'] !== $tenantPersonName)
                             <p>{{ $contact['name'] }}</p>
                         @endif
                     @endforeach

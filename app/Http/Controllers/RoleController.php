@@ -23,18 +23,20 @@ class RoleController extends Controller implements HasMiddleware
 
     public function index(): View
     {
-        $roles = Role::orderBy('number')->get();
+        Role::ensureSystemRoles();
+
+        $roles = Role::query()->orderBy('number')->get();
 
         return view('roles.index', compact('roles'));
     }
 
     public function store(RoleStoreRequest $request): RedirectResponse
     {
-        $nextNumber = Role::max('number') ? Role::max('number') + 1 : 2;
+        Role::ensureSystemRoles();
 
-        Role::create([
-            'number' => $nextNumber,
-            'name' => $request->name,
+        Role::query()->create([
+            'number' => Role::nextCustomNumber(),
+            'name' => $request->validated('name'),
         ]);
 
         return redirect()->route('roles.index')->with('success', 'Role created successfully.');
@@ -43,7 +45,7 @@ class RoleController extends Controller implements HasMiddleware
     public function update(RoleUpdateRequest $request, Role $role): RedirectResponse
     {
         $role->update([
-            'name' => $request->name,
+            'name' => $request->validated('name'),
         ]);
 
         return redirect()->route('roles.index')->with('success', 'Role updated successfully.');
@@ -51,14 +53,13 @@ class RoleController extends Controller implements HasMiddleware
 
     public function destroy(Role $role): RedirectResponse
     {
-        $lastRole = Role::orderBy('number', 'desc')->first();
+        if ($role->isProtected()) {
+            return redirect()->route('roles.index')->with('error', 'System roles cannot be deleted.');
+        }
+
+        $lastRole = Role::query()->orderBy('number', 'desc')->first();
 
         if ($lastRole && $lastRole->id === $role->id) {
-            // Only allow deleting the last role
-            if ($role->number === 1) {
-                return redirect()->route('roles.index')->with('error', 'Cannot delete Role Manager (Role_1).');
-            }
-
             $role->users()->detach();
             $role->delete();
 

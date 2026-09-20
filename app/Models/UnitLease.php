@@ -6,6 +6,7 @@ use App\Enums\JournalKind;
 use App\Enums\LeaseEndReason;
 use Carbon\CarbonInterface;
 use Database\Factories\UnitLeaseFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,6 +30,8 @@ class UnitLease extends Model
         'manager_id',
         'landlord_bank_account_id',
         'tenant_id',
+        'for_business',
+        'business_name',
         'utility_profile_id',
         'rental_active',
         'lease_start_date',
@@ -52,6 +55,7 @@ class UnitLease extends Model
     {
         return [
             'rental_active' => 'boolean',
+            'for_business' => 'boolean',
             'month_to_month' => 'boolean',
             'lease_deactivated' => 'boolean',
             'property_deleted' => 'boolean',
@@ -219,6 +223,15 @@ class UnitLease extends Model
             return;
         }
 
+        $existing = static::query()
+            ->where('property_manager_id', $unit->property_manager_id)
+            ->where('rental_id', $unit->unit_custom_id)
+            ->first();
+
+        if ($existing?->property_deleted) {
+            return;
+        }
+
         static::query()->updateOrCreate(
             [
                 'property_manager_id' => $unit->property_manager_id,
@@ -231,6 +244,8 @@ class UnitLease extends Model
                 'manager_id' => $unit->manager_id,
                 'landlord_bank_account_id' => $unit->landlord_bank_account_id,
                 'tenant_id' => $unit->tenant_id,
+                'for_business' => (bool) $unit->for_business,
+                'business_name' => $unit->business_name,
                 'rental_active' => (bool) $unit->rental_active,
                 'lease_start_date' => $unit->lease_start_date,
                 'lease_end_date' => $unit->lease_end_date,
@@ -241,6 +256,48 @@ class UnitLease extends Model
                 'lease_end_reason' => $unit->lease_end_reason,
             ],
         );
+    }
+
+    /**
+     * Keep the lease ID for billing history and mark it Deleted so it cannot be reused.
+     */
+    public function markDeleted(?Property $property, ?Unit $unit, bool $detachProperty = false): void
+    {
+        if ($this->property_deleted) {
+            if ($detachProperty && $this->property_id !== null) {
+                $this->forceFill([
+                    'property_id' => null,
+                    'unit_id' => null,
+                ])->save();
+            }
+
+            return;
+        }
+
+        $attributes = [
+            'archived_property_nick_name' => $property?->building_nick_name ?? 'None',
+            'archived_property_name' => $property?->building_name ?? 'None',
+            'archived_unit_name' => $unit?->displayName(),
+            'archived_unit_address' => $unit?->unit_address,
+            'property_deleted' => true,
+            'rental_active' => false,
+        ];
+
+        if ($detachProperty) {
+            $attributes['unit_id'] = null;
+            $attributes['property_id'] = null;
+        }
+
+        $this->forceFill($attributes)->save();
+    }
+
+    /**
+     * @param  Builder<UnitLease>  $query
+     * @return Builder<UnitLease>
+     */
+    public function scopeDeletedOnExistingProperty(Builder $query): Builder
+    {
+        return $query->where('property_deleted', true)->whereNotNull('property_id');
     }
 
     /**
@@ -267,7 +324,7 @@ class UnitLease extends Model
         return match ($this->currentLeaseStatus($today)) {
             'active' => 'Active',
             'expired' => 'Expired',
-            'deleted_prop' => 'Deleted Prop',
+            'deleted_prop' => 'Deleted',
             default => 'Inactive',
         };
     }
@@ -275,6 +332,47 @@ class UnitLease extends Model
     public function rentalIdLabel(): string
     {
         return 'Lease ID '.$this->rental_id;
+    }
+
+    public function occupantLabel(): string
+    {
+        $addressee = $this->invoiceAddressee();
+
+        if (filled($addressee['person_name'])) {
+            return $addressee['name'].' · '.$addressee['person_name'];
+        }
+
+        return $addressee['name'];
+    }
+
+    /**
+     * @return array{name: string, person_name: string|null}
+     */
+    public function invoiceAddressee(): array
+    {
+        $tenant = $this->tenant;
+        $tenantName = $tenant?->displayName() ?: 'Vacant';
+        $hasBusinessName = $this->for_business && filled($this->business_name);
+        $tenantIsBusiness = $tenant?->isCompany() ?? false;
+
+        if ($hasBusinessName && ! $tenantIsBusiness) {
+            return [
+                'name' => $this->business_name,
+                'person_name' => $tenantName === 'Vacant' ? null : $tenantName,
+            ];
+        }
+
+        if ($hasBusinessName) {
+            return [
+                'name' => $this->business_name,
+                'person_name' => null,
+            ];
+        }
+
+        return [
+            'name' => $tenantName,
+            'person_name' => null,
+        ];
     }
 
     public function invoiceLeaseOptionLabel(): string
@@ -298,7 +396,7 @@ class UnitLease extends Model
             $parts[] = $propertyName;
         }
 
-        $parts[] = $this->tenant?->displayName() ?: 'Vacant';
+        $parts[] = $this->occupantLabel();
         $parts[] = $this->rentalIdLabel();
 
         return implode(' · ', $parts);
@@ -313,6 +411,97 @@ class UnitLease extends Model
             && (string) $this->unit->unit_custom_id === (string) $this->rental_id;
     }
 
+    public function canStartNewLeaseOnUnit(): bool
+    {
+        if (! $this->property_deleted) {
+            return false;
+        }
+
+        $this->loadMissing('unit');
+
+        return $this->unit !== null
+            && $this->unit->canStartOrRenewLease()
+            && $this->existingActiveLeaseForIdentity() === null;
+    }
+
+    public function identityPropertyName(): string
+    {
+        $this->loadMissing('unit');
+
+        if (filled($this->unit?->unit_name)) {
+            return (string) $this->unit->unit_name;
+        }
+
+        return (string) ($this->archived_unit_name ?: '');
+    }
+
+    public function identityBuildingNickName(): string
+    {
+        $this->loadMissing('property');
+
+        if (filled($this->property?->building_nick_name)) {
+            return (string) $this->property->building_nick_name;
+        }
+
+        return (string) ($this->archived_property_nick_name ?: '');
+    }
+
+    public function existingActiveLeaseForIdentity(): ?self
+    {
+        return static::activeForPropertyIdentity(
+            (int) $this->property_manager_id,
+            $this->identityPropertyName(),
+            $this->identityBuildingNickName(),
+            $this->id,
+        );
+    }
+
+    /**
+     * The live active lease for this property name + building nick name, if any.
+     */
+    public static function activeForPropertyIdentity(
+        int $workspaceId,
+        string $propertyName,
+        string $buildingNickName,
+        ?int $exceptLeaseId = null,
+    ): ?self {
+        if ($propertyName === '' || $buildingNickName === '' || $buildingNickName === '—' || $buildingNickName === 'None') {
+            return null;
+        }
+
+        $units = Unit::query()
+            ->where('property_manager_id', $workspaceId)
+            ->where('unit_name', $propertyName)
+            ->whereHas('property', function ($query) use ($buildingNickName): void {
+                $query->where('building_nick_name', $buildingNickName);
+            })
+            ->with('property')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($units as $unit) {
+            if ($unit->currentLeaseStatus() !== 'active') {
+                continue;
+            }
+
+            $current = $unit->currentLease();
+
+            if ($current === null) {
+                continue;
+            }
+
+            if ($exceptLeaseId !== null && (int) $current->id === $exceptLeaseId) {
+                continue;
+            }
+
+            $current->setRelation('unit', $unit);
+
+            return $current;
+        }
+
+        return null;
+    }
+
     public function overlayOnto(Unit $unit): Unit
     {
         $unit->forceFill([
@@ -320,6 +509,8 @@ class UnitLease extends Model
             'manager_id' => $this->manager_id,
             'landlord_bank_account_id' => $this->landlord_bank_account_id,
             'tenant_id' => $this->tenant_id,
+            'for_business' => $this->for_business,
+            'business_name' => $this->business_name,
             'unit_custom_id' => $this->rental_id,
             'rental_active' => $this->rental_active,
             'lease_start_date' => $this->lease_start_date,

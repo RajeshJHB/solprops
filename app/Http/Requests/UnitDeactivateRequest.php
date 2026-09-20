@@ -34,8 +34,8 @@ class UnitDeactivateRequest extends FormRequest
             /** @var Unit $unit */
             $unit = $this->route('unit');
 
-            if (! $unit->isLeaseLocked()) {
-                $validator->errors()->add('lease_deactivated_on', 'Only an active or upcoming lease can be deactivated.');
+            if (! $unit->canDeactivateCurrentLease()) {
+                $validator->errors()->add('lease_deactivated_on', 'This lease cannot be deactivated.');
 
                 return;
             }

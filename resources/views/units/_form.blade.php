@@ -4,6 +4,9 @@
     $leaseMode = $leaseMode ?? ($unit ? 'view' : 'edit');
     $rentalRecordEdit = $rentalRecordEdit ?? false;
     $isCurrentRentalRecord = $isCurrentRentalRecord ?? false;
+    $deletedLease = ($lease ?? null)?->property_deleted ?? false;
+    $canStartNewFromDeleted = $canStartNewFromDeleted ?? false;
+    $existingActiveLease = $existingActiveLease ?? null;
     $archivedPropertyNick = $archivedPropertyNick ?? null;
     $archivedPropertyName = $archivedPropertyName ?? null;
     $utilityProfileId = $utilityProfileId ?? null;
@@ -34,11 +37,16 @@
         'upcoming' => 'bg-amber-100 text-amber-800',
         default => 'bg-slate-200 text-slate-700',
     };
+    if ($deletedLease) {
+        $leaseStatus = 'deleted_prop';
+        $leaseStatusLabel = 'Deleted';
+        $leaseStatusClasses = 'bg-slate-200 text-slate-700';
+    }
     $leaseLocked = $unit?->isLeaseLocked() ?? false;
     $canStartOrRenew = $unit?->canStartOrRenewLease() ?? false;
     $isRenewing = $leaseMode === 'renew';
     $isEditing = in_array($leaseMode, ['renew', 'new', 'edit'], true);
-    $fieldsReadonly = ! $isEditing;
+    $fieldsReadonly = ! $isEditing || $deletedLease;
     $tenantLocked = $isRenewing || $fieldsReadonly;
     $from = $from ?? null;
     $leaseReturnQuery = \App\Support\LeaseScreenReturn::query($from);
@@ -72,10 +80,22 @@
             @unless($rentalRecordEdit)
                 <input type="hidden" name="rental_id_action" value="" data-rental-id-action>
             @endunless
-            <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>
-            @if($unit && ! $rentalRecordEdit)
+            @unless($deletedLease)
+                <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>
+            @endunless
+            @if($deletedLease && $lease)
+                <a href="{{ route('property-details.rental-ids.edit', $lease) }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</a>
+            @elseif($unit && ! $rentalRecordEdit)
                 <a href="{{ route('units.edit', ['unit' => $unit, ...$leaseReturnQuery]) }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</a>
             @endif
+        @elseif($deletedLease && $lease)
+            <a
+                href="{{ route('property-details.rental-ids.edit', ['unitLease' => $lease, 'lease_mode' => 'edit']) }}"
+                class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover"
+            >
+                Edit
+            </a>
+            @include('units.partials.import-invoices-button')
         @elseif($unit)
             <a
                 href="{{ route('units.edit', ['unit' => $unit, 'lease_mode' => 'edit', ...$leaseReturnQuery]) }}"
@@ -83,9 +103,20 @@
             >
                 Edit
             </a>
+            @include('units.partials.import-invoices-button')
         @endif
 
-        @if($unit && $isEditing && ! $rentalRecordEdit)
+        @if($deletedLease && $isEditing)
+            <button
+                type="submit"
+                form="start-new-lease"
+                @disabled(! $canStartNewFromDeleted)
+                class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                onclick="return confirm('Start a new lease with a new lease ID? The deleted lease ID cannot be reused.')"
+            >
+                New Lease
+            </button>
+        @elseif($unit && $isEditing && ! $rentalRecordEdit)
             <button
                 type="submit"
                 form="start-new-lease"
@@ -108,8 +139,21 @@
                     Renew Lease
                 </button>
             @endif
+        @endif
 
-            @if($leaseLocked)
+        @if($unit && ! $rentalRecordEdit && ! in_array($leaseMode, ['new', 'renew'], true))
+            @if($isEditing && $unit->canDeleteCurrentLease())
+                <button
+                    type="submit"
+                    form="delete-lease"
+                    class="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
+                    onclick="return confirm('Delete this lease? It cannot be reactivated. The lease ID will be marked Deleted.')"
+                >
+                    Delete Lease
+                </button>
+            @endif
+
+            @if($isEditing && $unit->canDeactivateCurrentLease())
                 <button
                     type="button"
                     data-deactivate-lease
@@ -132,9 +176,13 @@
         <p class="rounded-lg border border-cyan-200 bg-brand-soft px-3 py-2 text-sm text-slate-800">
             Starting a new lease — choose the tenant and dates, then save.
         </p>
+    @elseif($deletedLease && $leaseMode === 'edit' && $isEditing)
+        <p class="rounded-lg border border-cyan-200 bg-brand-soft px-3 py-2 text-sm text-slate-800">
+            This lease ID is Deleted and cannot be reactivated. Start a new lease to issue a new lease ID.
+        </p>
     @elseif($leaseMode === 'edit' && $isEditing)
         <p class="rounded-lg border border-cyan-200 bg-brand-soft px-3 py-2 text-sm text-slate-800">
-            Editing lease — you can update this lease, or choose New, Renew, or Deactivate.
+            Editing lease — you can update this lease, or choose New, Renew{{ $unit->canDeactivateCurrentLease() ? ', or Deactivate' : ($unit->canDeleteCurrentLease() ? ', or Delete' : '') }}.
         </p>
     @endif
 
@@ -175,7 +223,7 @@
             @if($managers->isEmpty())
                 <p class="mt-1 text-xs text-slate-500">
                     Add managers from
-                    <a href="{{ route('managers.index') }}" class="font-medium text-brand-hover hover:underline">App Menu → Managers</a>
+                    <a href="{{ route('managers.index') }}" class="font-medium text-brand-hover hover:underline">SetUp → Properties → Managers</a>
                     first.
                 </p>
             @endif
@@ -210,19 +258,67 @@
                 <input type="hidden" name="landlord_bank_account_id" value="{{ old('landlord_bank_account_id', $unit?->landlord_bank_account_id) }}">
             @endif
         </div>
-        <div>
-            <label class="mb-1 block text-sm font-medium">Tenant</label>
-            <select name="tenant_id" @disabled($tenantLocked) class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50">
-                <option value="">Vacant</option>
-                @foreach($tenants as $tenant)
-                    <option value="{{ $tenant->id }}" @selected(old('tenant_id', $unit?->tenant_id) == $tenant->id)>
-                        {{ $tenant->displayName() }}
-                    </option>
-                @endforeach
-            </select>
-            @if($tenantLocked)
-                <input type="hidden" name="tenant_id" value="{{ old('tenant_id', $unit?->tenant_id) }}">
-            @endif
+        <div class="md:col-span-2">
+            <div class="flex flex-wrap items-end gap-3">
+                <div class="min-w-[12rem] flex-1">
+                    <label class="mb-1 block text-sm font-medium">Tenant</label>
+                    <select name="tenant_id" @disabled($tenantLocked) class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50">
+                        <option value="">Vacant</option>
+                        @foreach($tenants as $tenant)
+                            <option value="{{ $tenant->id }}" @selected(old('tenant_id', $unit?->tenant_id) == $tenant->id)>
+                                {{ $tenant->displayName() }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @if($tenantLocked)
+                        <input type="hidden" name="tenant_id" value="{{ old('tenant_id', $unit?->tenant_id) }}">
+                    @endif
+                </div>
+                @php
+                    $forBusiness = filter_var(old('for_business', $unit?->for_business), FILTER_VALIDATE_BOOLEAN);
+                    $businessName = old('business_name', $unit?->business_name);
+                @endphp
+                <label class="inline-flex items-center gap-2 pb-2 text-sm {{ $fieldsReadonly ? 'opacity-70' : '' }}">
+                    @if($fieldsReadonly)
+                        <input type="hidden" name="for_business" value="{{ $forBusiness ? '1' : '0' }}">
+                        <input type="checkbox" data-for-business @checked($forBusiness) disabled>
+                    @else
+                        <input type="hidden" name="for_business" value="0">
+                        <input
+                            type="checkbox"
+                            name="for_business"
+                            value="1"
+                            data-for-business
+                            @checked($forBusiness)
+                        >
+                    @endif
+                    For a business
+                </label>
+                <div data-business-name-wrap class="min-w-[12rem] flex-1 {{ $forBusiness ? '' : 'hidden' }}">
+                    <label class="mb-1 block text-sm font-medium">Business name</label>
+                    @if($fieldsReadonly)
+                        <input type="hidden" name="business_name" value="{{ $businessName }}">
+                        <input
+                            type="text"
+                            data-business-name
+                            value="{{ $businessName }}"
+                            readonly
+                            class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm"
+                        >
+                    @else
+                        <input
+                            type="text"
+                            name="business_name"
+                            data-business-name
+                            value="{{ $businessName }}"
+                            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                        >
+                    @endif
+                    @error('business_name')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
         </div>
     </div>
 
@@ -245,7 +341,14 @@
         <div>
             <h2 class="text-sm font-semibold text-slate-800">Lease</h2>
             <p class="mt-1 text-xs text-slate-500">
-            @if($rentalRecordEdit)
+            @if($deletedLease)
+                This lease ID is Deleted and cannot be reactivated.
+                @if($isEditing)
+                    Start a new lease to issue a new lease ID.
+                @else
+                    Click Edit to start a new lease with a new lease ID.
+                @endif
+            @elseif($rentalRecordEdit)
                 Editing this lease ID record. Save writes this ID’s lease details
                 @if($isCurrentRentalRecord)
                     and the current unit lease.
@@ -537,14 +640,19 @@
             @if($rentalRecordEdit)
                 <div>
                     <label class="mb-1 block text-sm font-medium">Deactivated</label>
-                    <label class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-                        <input type="hidden" name="lease_deactivated" value="0">
-                        <input
-                            type="checkbox"
-                            name="lease_deactivated"
-                            value="1"
-                            @checked($leaseDeactivated)
-                        >
+                    <label class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm {{ ($existingActiveLease && $leaseDeactivated) || $fieldsReadonly ? 'opacity-70' : '' }}">
+                        @if(($existingActiveLease && $leaseDeactivated) || $fieldsReadonly)
+                            <input type="hidden" name="lease_deactivated" value="{{ $leaseDeactivated ? '1' : '0' }}">
+                            <input type="checkbox" @checked($leaseDeactivated) disabled>
+                        @else
+                            <input type="hidden" name="lease_deactivated" value="0">
+                            <input
+                                type="checkbox"
+                                name="lease_deactivated"
+                                value="1"
+                                @checked($leaseDeactivated)
+                            >
+                        @endif
                         Yes
                     </label>
                 </div>
@@ -575,6 +683,9 @@
                     @enderror
                 </div>
             @else
+                <input type="hidden" name="lease_deactivated" value="{{ $leaseDeactivated ? '1' : '0' }}">
+                <input type="hidden" name="lease_deactivated_on" value="{{ $leaseDeactivatedOn }}">
+                <input type="hidden" name="lease_end_reason" value="{{ $leaseEndReason?->value }}">
                 <div class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
                     <p class="font-medium text-slate-800">Deactivation date</p>
                     <p class="mt-1 text-slate-700">{{ $leaseDeactivatedOn ?: '—' }}</p>
@@ -671,15 +782,25 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-3">
-        @if($isEditing || ! $unit)
+        @if($deletedLease && $lease && ! $isEditing)
+            <a
+                href="{{ route('property-details.rental-ids.edit', ['unitLease' => $lease, 'lease_mode' => 'edit']) }}"
+                class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover"
+            >
+                Edit
+            </a>
+            @include('units.partials.import-invoices-button')
+        @elseif(($isEditing || ! $unit) && ! $deletedLease)
             <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover">Save</button>
-        @elseif($unit)
+            @include('units.partials.import-invoices-button')
+        @elseif($unit && ! $rentalRecordEdit)
             <a
                 href="{{ route('units.edit', ['unit' => $unit, 'lease_mode' => 'edit', ...$leaseReturnQuery]) }}"
                 class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold hover:bg-brand-hover"
             >
                 Edit
             </a>
+            @include('units.partials.import-invoices-button')
         @endif
         <a href="{{ $backUrl }}" class="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">{{ $backLabel }}</a>
     </div>
@@ -715,6 +836,9 @@
     const monthToMonth = root.querySelector('[data-month-to-month]');
     const m2mStart = root.querySelector('[data-m2m-start]');
     const m2mStartWrap = root.querySelector('[data-m2m-start-wrap]');
+    const forBusiness = root.querySelector('[data-for-business]');
+    const businessName = root.querySelector('[data-business-name]');
+    const businessNameWrap = root.querySelector('[data-business-name-wrap]');
     const statusBadges = document.querySelectorAll('[data-rental-status]');
     const durationLabel = root.querySelector('[data-lease-duration]');
     const dropzone = root.querySelector('[data-lease-dropzone]');
@@ -787,8 +911,21 @@
         }
     }
 
+    function syncBusinessNameField() {
+        const isBusiness = !!forBusiness?.checked;
+
+        if (businessNameWrap) {
+            businessNameWrap.classList.toggle('hidden', !isBusiness);
+        }
+
+        if (businessName && !businessName.readOnly) {
+            businessName.disabled = !isBusiness;
+        }
+    }
+
     function refreshLeaseUi() {
         syncMonthToMonthFields();
+        syncBusinessNameField();
 
         const today = new Date();
         today.setHours(0, 0, 0, 0);
@@ -896,6 +1033,7 @@
     });
 
     monthToMonth?.addEventListener('change', refreshLeaseUi);
+    forBusiness?.addEventListener('change', refreshLeaseUi);
 
     [startInput, endInput, m2mStart].forEach((el) => {
         el?.addEventListener('change', refreshLeaseUi);

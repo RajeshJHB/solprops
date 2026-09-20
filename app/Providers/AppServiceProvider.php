@@ -24,10 +24,7 @@ class AppServiceProvider extends ServiceProvider
         // Auto-seed Role_1 (Role Manager) if it doesn't exist
         // This ensures the required role exists when the application launches
         try {
-            Role::firstOrCreate(
-                ['number' => 1],
-                ['name' => 'Role Manager']
-            );
+            Role::ensureSystemRoles();
 
             // Ensure at least one role manager exists
             // If only one user exists, they automatically become a role manager

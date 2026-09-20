@@ -48,7 +48,7 @@
                         <td class="px-3 py-3">{{ $unit->unit_address ?: '—' }}</td>
                         <td class="px-3 py-3 font-mono">{{ $unit->rentalIdDisplayLabel() }}</td>
                         <td class="px-3 py-3">{{ $unit->landlord?->displayName() ?: '—' }}</td>
-                        <td class="px-3 py-3">{{ $unit->tenant?->displayName() ?: 'Vacant' }}</td>
+                        <td class="px-3 py-3">{{ $unit->occupantLabel() }}</td>
                         <td class="px-3 py-3">
                             @php
                                 $status = $unit->currentLeaseStatus();

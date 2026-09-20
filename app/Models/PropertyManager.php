@@ -143,11 +143,48 @@ class PropertyManager extends Model
         $this->licence_tier = $tier;
         $this->max_properties = $tier->maxActiveRentals();
         $this->save();
+
+        $userIds = $this->activeUsers()->pluck('id');
+
+        if ($this->user_id) {
+            $userIds->push($this->user_id);
+        }
+
+        if ($userIds->isNotEmpty()) {
+            User::query()
+                ->whereIn('id', $userIds->unique()->all())
+                ->update(['max_active_lease_ids' => $this->max_properties]);
+        }
+    }
+
+    public function applyActiveLeaseLimit(?int $maxActiveLeaseIds): void
+    {
+        $this->max_properties = $maxActiveLeaseIds;
+
+        if ($maxActiveLeaseIds === null) {
+            $this->licence_tier = LicenceTier::Unlimited;
+        } else {
+            $matched = LicenceTier::tryFrom((string) $maxActiveLeaseIds);
+
+            if ($matched !== null) {
+                $this->licence_tier = $matched;
+            }
+        }
+
+        $this->save();
     }
 
     public function licenceLabel(): string
     {
-        return $this->licence_tier?->label() ?? LicenceTier::default()->label();
+        if ($this->isUnlimited()) {
+            return 'Unlimited';
+        }
+
+        $max = (int) ($this->max_properties ?? 1);
+
+        return $max === 1
+            ? '1 active lease ID'
+            : $max.' active lease IDs';
     }
 
     public function claimNextRentalId(): int

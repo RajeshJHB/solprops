@@ -63,15 +63,14 @@ class IssueInvoice
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $openingBalance = $existing
-                ? (float) (Invoice::precedingForLease(
-                    $lease->id,
-                    (string) $attributes['invoice_date'],
-                    $existing->id,
-                )?->amount ?? 0)
-                : (float) (Invoice::latestForLease($lease)?->amount ?? 0);
+            $openingBalance = $this->openingBalance($lease, $attributes, $existing);
             $month = Carbon::parse((string) $attributes['invoice_month'].'-01')->startOfMonth();
-            $totals = $this->totals($lease, $openingBalance, $lines);
+            $totals = $this->totals(
+                $lease,
+                $openingBalance,
+                $lines,
+                (bool) ($attributes['skip_tax'] ?? false),
+            );
 
             $values = [
                 'invoice_date' => $attributes['invoice_date'],
@@ -87,7 +86,7 @@ class IssueInvoice
                 'charged_util' => $totals['charged_util'],
                 'description' => $attributes['description'] ?? null,
                 'rental_id' => $lease->rental_id,
-                'tenant_name' => $lease->tenant?->displayName(),
+                'tenant_name' => $lease->invoiceAddressee()['name'],
                 'landlord_name' => $lease->landlord?->displayName(),
                 'property_name' => $lease->propertyNickName(),
                 'unit_name' => $lease->unitDisplayName(),
@@ -251,10 +250,30 @@ class IssueInvoice
     }
 
     /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function openingBalance(UnitLease $lease, array $attributes, ?Invoice $existing): float
+    {
+        if ($existing === null && array_key_exists('opening_balance', $attributes)) {
+            return round((float) $attributes['opening_balance'], 2);
+        }
+
+        if ($existing) {
+            return (float) (Invoice::precedingForLease(
+                $lease->id,
+                (string) $attributes['invoice_date'],
+                $existing->id,
+            )?->amount ?? 0);
+        }
+
+        return (float) (Invoice::latestForLease($lease)?->amount ?? 0);
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $lines
      * @return array{amount: float, calculated_util: float, charged_util: float, deposit_required: float, deposit_paid: float, tax: InvoiceTax}
      */
-    private function totals(UnitLease $lease, float $openingBalance, array $lines): array
+    private function totals(UnitLease $lease, float $openingBalance, array $lines, bool $skipTax = false): array
     {
         $calculatedUtil = 0.0;
         $chargedUtil = 0.0;
@@ -278,7 +297,9 @@ class IssueInvoice
             }
         }
 
-        $tax = InvoiceTax::forLandlord($lease->landlord, $taxable);
+        $tax = $skipTax
+            ? InvoiceTax::none()
+            : InvoiceTax::forLandlord($lease->landlord, $taxable);
         $preTaxTotal = round($openingBalance + $movement, 2);
 
         return [
@@ -330,6 +351,7 @@ class IssueInvoice
      */
     private function headerSnapshot(UnitLease $lease, InvoiceTax $tax): array
     {
+        $addressee = $lease->invoiceAddressee();
         $tenant = $lease->tenant;
         $landlord = $lease->landlord;
         $account = $lease->landlordBankAccount;
@@ -343,7 +365,8 @@ class IssueInvoice
             'landlord_postal' => $landlord?->postal_address,
             'landlord_physical' => $landlord?->physical_address,
             'landlord_vat' => $landlord?->vat_number ?: 'N/A',
-            'tenant_name' => $tenant?->displayName(),
+            'tenant_name' => $addressee['name'],
+            'tenant_person_name' => $addressee['person_name'],
             'tenant_email' => $tenant?->email,
             'tenant_phone' => $tenant?->primary_phone,
             'tenant_address' => $tenant?->other_address ?: $tenant?->work_address,

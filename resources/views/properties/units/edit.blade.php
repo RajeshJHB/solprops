@@ -48,7 +48,7 @@
                 type="submit"
                 form="delete-unit"
                 class="rounded-lg px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
-                onclick="return confirm({{ \Illuminate\Support\Js::from('Delete this property? The building will be kept. Related lease IDs will be kept with status Deleted Prop.') }})"
+                onclick="return confirm({{ \Illuminate\Support\Js::from('Delete this property? The building will be kept. Related lease IDs will be kept with status Deleted.') }})"
             >
                 Delete property
             </button>

@@ -145,6 +145,7 @@ test('billing ref must be unique for a building', function () {
         ->post(route('property-details.store'), [
             'property_id' => $building->id,
             'landlord_id' => $landlord->id,
+            'unit_name' => 'Shop A',
             'unit_address' => 'Shop A',
         ])
         ->assertRedirect(route('property-details.create'))

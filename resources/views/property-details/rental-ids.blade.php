@@ -23,7 +23,7 @@
                     >
                         <option value="active" @selected($status === 'active')>Active</option>
                         <option value="inactive" @selected($status === 'inactive')>Inactive</option>
-                        <option value="deleted_prop" @selected($status === 'deleted_prop')>Deleted Prop</option>
+                        <option value="deleted_prop" @selected($status === 'deleted_prop')>Deleted</option>
                         <option value="all" @selected($status === 'all')>All Lease IDs</option>
                     </select>
                 </div>
@@ -64,17 +64,13 @@
                 @forelse($leases as $lease)
                     @php
                             $isCurrentOnUnit = $lease->isCurrentOnUnit();
-                            $leaseUrl = $lease->unit
+                            $leaseUrl = $isCurrentOnUnit && $lease->unit
                                 ? route('units.edit', ['unit' => $lease->unit, 'from' => 'rental-ids'])
-                                : null;
+                                : route('property-details.rental-ids.edit', $lease);
                     @endphp
                     <tr>
                         <td class="whitespace-nowrap px-3 py-3 font-mono font-medium">
-                            @if($leaseUrl)
-                                <a href="{{ $leaseUrl }}" class="text-brand-hover hover:underline">{{ $lease->rentalIdLabel() }}</a>
-                            @else
-                                {{ $lease->rentalIdLabel() }}
-                            @endif
+                            <a href="{{ $leaseUrl }}" class="text-brand-hover hover:underline">{{ $lease->rentalIdLabel() }}</a>
                         </td>
                         <td class="px-3 py-3">
                             <div class="font-medium text-slate-900">{{ $lease->propertyNickName() }}</div>
@@ -86,7 +82,7 @@
                         </td>
                         <td class="px-3 py-3">{{ $lease->landlord?->displayName() ?: '—' }}</td>
                         <td class="px-3 py-3">{{ $lease->landlordBankAccount?->label() ?: '—' }}</td>
-                        <td class="px-3 py-3">{{ $lease->tenant?->displayName() ?: 'Vacant' }}</td>
+                        <td class="px-3 py-3">{{ $lease->occupantLabel() }}</td>
                         <td class="whitespace-nowrap px-3 py-3">{{ optional($lease->lease_start_date)->format('Y-m-d') ?: '—' }}</td>
                         <td class="whitespace-nowrap px-3 py-3">{{ optional($lease->lease_end_date)->format('Y-m-d') ?: '—' }}</td>
                         <td class="px-3 py-3">{{ $lease->month_to_month ? 'Y' : 'N' }}</td>
@@ -102,9 +98,16 @@
                             @endif
                         </td>
                         <td class="whitespace-nowrap px-3 py-3 text-right space-x-3">
-                            @if($leaseUrl && $isCurrentOnUnit)
+                            @if($isCurrentOnUnit)
                                 <a href="{{ $leaseUrl }}" class="font-medium text-slate-700 hover:underline">Lease</a>
+                            @elseif($lease->property_deleted)
+                                <a href="{{ route('property-details.rental-ids.edit', $lease) }}" class="font-medium text-slate-700 hover:underline">Edit</a>
                             @endif
+                            @include('units.partials.import-invoices-button', [
+                                'importLease' => $lease,
+                                'importFrom' => \App\Support\LeaseScreenReturn::RENTAL_IDS,
+                                'importClass' => 'font-medium text-slate-700 hover:underline',
+                            ])
                         </td>
                     </tr>
                 @empty
@@ -115,7 +118,7 @@
                             @elseif($status === 'inactive')
                                 No inactive rental records.
                             @elseif($status === 'deleted_prop')
-                                No deleted property rental records.
+                                No Deleted rental records.
                             @else
                                 No rental records yet.
                             @endif

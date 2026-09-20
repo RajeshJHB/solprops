@@ -57,6 +57,7 @@ test('property edit page saves building details and links out to property physic
     $this->actingAs($user)
         ->get(route('properties.edit', $property))
         ->assertSuccessful()
+        ->assertSee('Edit building')
         ->assertSee('Address')
         ->assertDontSee('Edit property')
         ->assertDontSee('Month to month');
@@ -87,10 +88,16 @@ test('property edit page saves building details and links out to property physic
     $this->actingAs($user)
         ->get(route('properties.show', $property))
         ->assertSuccessful()
-        ->assertSee('Main address')
+        ->assertSee('View building')
+        ->assertSee('Building name')
+        ->assertSee('Address')
         ->assertSee('1 River Rd')
+        ->assertSee('disabled', false)
+        ->assertSee('>Edit</a>', false)
+        ->assertSee('href="'.route('properties.edit', $property).'"', false)
         ->assertDontSee('Old address')
-        ->assertDontSee('Edit property');
+        ->assertDontSee('Edit property')
+        ->assertDontSee('Delete building');
 
     $this->actingAs($user)
         ->get(route('properties.units.edit', [$property, $unit]))

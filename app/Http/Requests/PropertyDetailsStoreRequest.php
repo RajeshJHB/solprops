@@ -51,7 +51,10 @@ class PropertyDetailsStoreRequest extends FormRequest
      */
     public function after(): array
     {
-        return [$this->uniqueSubAddressAfter($this->selectedBuilding())];
+        return [
+            $this->uniqueSubAddressAfter($this->selectedBuilding()),
+            $this->uniquePropertyNameAfter($this->selectedBuilding()),
+        ];
     }
 
     public function selectedBuilding(): ?Property

@@ -18,9 +18,9 @@
 @endphp
 <div class="grid gap-3 md:grid-cols-2">
     <div>
-        <label class="mb-1 block text-sm font-medium">Property Name</label>
+        <label class="mb-1 block text-sm font-medium">Property Name @unless($fieldsReadonly)*@endunless</label>
         <input
-            @unless($fieldsReadonly) name="{{ $inputName('unit_name') }}" @endunless
+            @unless($fieldsReadonly) name="{{ $inputName('unit_name') }}" required @endunless
             value="{{ old($oldKey('unit_name'), $unit?->unit_name) }}"
             @disabled($fieldsReadonly)
             @readonly($fieldsReadonly)

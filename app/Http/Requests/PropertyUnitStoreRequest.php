@@ -52,7 +52,7 @@ class PropertyUnitStoreRequest extends FormRequest
         /** @var Property $property */
         $property = $this->route('property');
 
-        return [$this->uniqueSubAddressAfter($property)];
+        return [$this->uniqueSubAddressAfter($property), $this->uniquePropertyNameAfter($property)];
     }
 
     /**

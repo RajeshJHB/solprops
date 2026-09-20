@@ -60,7 +60,7 @@ test('multi unit physical edit page has a delete property control', function () 
         ->get(route('properties.units.edit', [$property, $unit]))
         ->assertSuccessful()
         ->assertSee('Delete property')
-        ->assertSee('Related lease IDs will be kept with status Deleted Prop.');
+        ->assertSee('Related lease IDs will be kept with status Deleted.');
 });
 
 test('deleting one unit from a multi unit property keeps the property and marks lease ids deleted prop', function () {
@@ -108,17 +108,25 @@ test('deleting one unit from a multi unit property keeps the property and marks 
         ->and($removedLease->rental_active)->toBeFalse()
         ->and($removedLease->rental_id)->toBe('2')
         ->and($removedLease->currentLeaseStatus())->toBe('deleted_prop')
-        ->and($removedLease->leaseStatusLabel())->toBe('Deleted Prop')
+        ->and($removedLease->leaseStatusLabel())->toBe('Deleted')
         ->and($removedLease->propertyNickName())->toBe('DEL-1')
         ->and($removedLease->unitDisplayName())->toBe('Remove');
 
     $this->actingAs($user)
         ->get(route('property-details.rental-ids', ['status' => 'deleted_prop']))
         ->assertSuccessful()
-        ->assertSee('Deleted Prop')
+        ->assertSee('Deleted')
         ->assertSee('Lease ID 2')
         ->assertSee('DEL-1')
         ->assertDontSee('Lease ID 1');
+
+    $this->actingAs($user)
+        ->get(route('property-details.index'))
+        ->assertSuccessful()
+        ->assertSee('Keep')
+        ->assertSee('Lease ID 1')
+        ->assertDontSee('Remove')
+        ->assertDontSee('Lease ID 2');
 });
 
 test('deleting the last property of a building keeps the building', function () {
@@ -149,7 +157,13 @@ test('deleting the last property of a building keeps the building', function () 
 
     expect($lease->property_deleted)->toBeTrue()
         ->and($lease->rental_id)->toBe('3')
-        ->and($lease->leaseStatusLabel())->toBe('Deleted Prop');
+        ->and($lease->leaseStatusLabel())->toBe('Deleted');
+
+    $this->actingAs($user)
+        ->get(route('property-details.index'))
+        ->assertSuccessful()
+        ->assertDontSee('Only')
+        ->assertDontSee('Lease ID 3');
 });
 
 test('deleting a property keeps the building', function () {
@@ -230,5 +244,11 @@ test('deleting a building keeps all related lease ids as deleted prop', function
     expect(Property::query()->whereKey($property->id)->exists())->toBeFalse()
         ->and(UnitLease::query()->where('rental_id', '10')->first()->property_deleted)->toBeTrue()
         ->and(UnitLease::query()->where('rental_id', '11')->first()->property_deleted)->toBeTrue()
-        ->and(UnitLease::query()->where('rental_id', '10')->first()->leaseStatusLabel())->toBe('Deleted Prop');
+        ->and(UnitLease::query()->where('rental_id', '10')->first()->leaseStatusLabel())->toBe('Deleted');
+
+    $this->actingAs($user)
+        ->get(route('property-details.index'))
+        ->assertSuccessful()
+        ->assertDontSee('Lease ID 10')
+        ->assertDontSee('Lease ID 11');
 });

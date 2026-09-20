@@ -27,6 +27,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'password',
         'active_property_manager_id',
         'active_rental_portfolio_id',
+        'max_active_lease_ids',
     ];
 
     /**
@@ -49,6 +50,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'max_active_lease_ids' => 'integer',
         ];
     }
 
@@ -119,6 +121,44 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isTenant(): bool
     {
         return $this->hasRole(AppRole::Tenant->value);
+    }
+
+    public function isUnlimited(): bool
+    {
+        return ! array_key_exists('max_active_lease_ids', $this->attributes)
+            || $this->attributes['max_active_lease_ids'] === null;
+    }
+
+    public function applyActiveLeaseLimit(?int $maxActiveLeaseIds): void
+    {
+        $this->forceFill([
+            'max_active_lease_ids' => $maxActiveLeaseIds,
+        ])->save();
+    }
+
+    public function licenceLabel(): string
+    {
+        if ($this->isUnlimited()) {
+            return 'Unlimited';
+        }
+
+        $max = (int) ($this->max_active_lease_ids ?? 1);
+
+        return $max === 1
+            ? '1 active lease ID'
+            : $max.' active lease IDs';
+    }
+
+    public function canAddActiveRental(?PropertyManager $workspace = null): bool
+    {
+        if ($this->isUnlimited()) {
+            return true;
+        }
+
+        $workspace ??= $this->propertyManager;
+        $current = $workspace?->activeRentalCount() ?? 0;
+
+        return $current < (int) ($this->max_active_lease_ids ?? 1);
     }
 
     public function isFirstUser(): bool

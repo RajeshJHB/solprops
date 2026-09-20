@@ -47,25 +47,25 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                    @forelse($units as $unit)
+                    @forelse($rows as $row)
                         <tr>
                             <td class="px-3 py-3">
-                                <div class="font-medium text-slate-900">{{ $unit->buildingName() }}</div>
-                                <div class="mt-0.5 text-xs text-slate-500">({{ $unit->buildingNickName() }})</div>
+                                <div class="font-medium text-slate-900">{{ $row->buildingName }}</div>
+                                <div class="mt-0.5 text-xs text-slate-500">({{ $row->buildingNickName }})</div>
                             </td>
-                            <td class="px-3 py-3 whitespace-pre-line">{{ $unit->main_address ?: $unit->property?->building_address ?: '—' }}</td>
+                            <td class="px-3 py-3 whitespace-pre-line">{{ $row->mainAddress }}</td>
                             <td class="px-3 py-3 font-medium">
-                                @if($unit->property)
-                                    <a href="{{ route('properties.units.show', [$unit->property, $unit]) }}" class="font-medium text-brand-hover hover:underline">{{ $unit->displayName() }}</a>
+                                @if($row->propertyUrl)
+                                    <a href="{{ $row->propertyUrl }}" class="font-medium text-brand-hover hover:underline">{{ $row->propertyName }}</a>
                                 @else
-                                    {{ $unit->displayName() }}
+                                    {{ $row->propertyName }}
                                 @endif
                             </td>
                             <td class="px-3 py-3 font-mono">
-                                <a href="{{ route('units.edit', $unit) }}" class="font-medium text-brand-hover hover:underline">{{ $unit->rentalIdDisplayLabel() }}</a>
+                                <a href="{{ $row->leaseUrl }}" class="font-medium text-brand-hover hover:underline">{{ $row->leaseIdLabel }}</a>
                             </td>
-                            <td class="px-3 py-3">{{ $unit->tenant?->displayName() ?: 'Vacant' }}</td>
-                            <td class="px-3 py-3">{{ $unit->leaseStatusLabel() }}</td>
+                            <td class="px-3 py-3">{{ $row->occupant }}</td>
+                            <td class="px-3 py-3">{{ $row->status }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="6" class="px-3 py-8 text-center text-slate-500">No properties yet.</td></tr>

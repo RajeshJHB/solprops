@@ -11,6 +11,7 @@ use App\Models\Tenant;
 use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
@@ -390,4 +391,114 @@ test('deactivated lease ids remain listed after a unit receives a new lease id',
         ->assertSuccessful()
         ->assertSee('Lease ID 1')
         ->assertSee('Lease ID 2');
+});
+
+test('properties list shows deleted leases while the property still exists', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-15'));
+
+    $user = propertyDetailsManager();
+    $portfolio = $user->propertyManager;
+    $property = Property::factory()->for($portfolio)->create([
+        'building_nick_name' => 'Keep',
+        'building_name' => 'Keep House',
+        'unit_configuration' => UnitConfiguration::Multiple,
+    ]);
+    $landlord = Landlord::factory()->for($portfolio)->create();
+    $tenant = Tenant::factory()->for($portfolio)->create([
+        'name' => 'Dana',
+        'surname' => 'Deleted',
+        'company_name' => null,
+        'company_registration_number' => null,
+        'tax_number' => null,
+    ]);
+    $unit = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'tenant_id' => $tenant->id,
+        'unit_name' => 'Shop Keep',
+        'unit_custom_id' => '8',
+        'lease_start_date' => '2026-01-01',
+        'lease_end_date' => '2026-12-31',
+        'rental_active' => true,
+    ]);
+    $lease = $unit->currentLease();
+    activateRentalPortfolioFor($user, [$unit]);
+
+    $this->actingAs($user)
+        ->post(route('units.deactivate', $unit), [
+            'lease_deactivated_on' => '2026-07-15',
+            'lease_end_reason' => LeaseEndReason::PrematureCancellation->value,
+            'premature_confirmed' => '1',
+        ])
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($user)
+        ->post(route('units.delete-lease', $unit))
+        ->assertSessionHasNoErrors();
+
+    $this->actingAs($user)
+        ->get(route('property-details.index'))
+        ->assertSuccessful()
+        ->assertSee('Shop Keep')
+        ->assertSee('Keep House')
+        ->assertSee('Lease ID 8')
+        ->assertSee('Deleted')
+        ->assertSee('Dana')
+        ->assertSee('href="'.route('property-details.rental-ids.edit', $lease).'"', false)
+        ->assertSee('href="'.route('units.edit', $unit).'"', false)
+        ->assertDontSee('>Edit</a>', false);
+
+    Carbon::setTestNow();
+});
+
+test('properties list hides deleted leases after the property is removed', function () {
+    Carbon::setTestNow(Carbon::parse('2026-07-15'));
+
+    $user = propertyDetailsManager();
+    $portfolio = $user->propertyManager;
+    $property = Property::factory()->for($portfolio)->create([
+        'building_nick_name' => 'Gone',
+        'building_name' => 'Gone House',
+        'unit_configuration' => UnitConfiguration::Multiple,
+    ]);
+    $landlord = Landlord::factory()->for($portfolio)->create();
+    $tenant = Tenant::factory()->for($portfolio)->create();
+    $keep = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'tenant_id' => $tenant->id,
+        'unit_name' => 'Keep Shop',
+        'unit_custom_id' => '9',
+        'lease_start_date' => '2026-01-01',
+        'lease_end_date' => '2026-12-31',
+        'rental_active' => true,
+    ]);
+    $remove = Unit::factory()->create([
+        'property_manager_id' => $portfolio->id,
+        'property_id' => $property->id,
+        'landlord_id' => $landlord->id,
+        'tenant_id' => $tenant->id,
+        'unit_name' => 'Remove Shop',
+        'unit_custom_id' => '12',
+        'lease_start_date' => '2026-01-01',
+        'lease_end_date' => '2026-12-31',
+        'rental_active' => true,
+    ]);
+    activateRentalPortfolioFor($user, [$keep, $remove]);
+
+    $this->actingAs($user)
+        ->delete(route('units.destroy', $remove))
+        ->assertRedirect(route('property-details.index'));
+
+    $this->actingAs($user)
+        ->get(route('property-details.index'))
+        ->assertSuccessful()
+        ->assertSee('Keep Shop')
+        ->assertSee('Lease ID 9')
+        ->assertDontSee('Remove Shop')
+        ->assertDontSee('Lease ID 12');
+
+    Carbon::setTestNow();
 });

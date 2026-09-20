@@ -52,6 +52,10 @@ class PropertyManagerProvisioner
 
             $this->portfolioAssigner->assign($user, $portfolio);
 
+            $user->forceFill([
+                'max_active_lease_ids' => $tier->maxActiveRentals(),
+            ])->save();
+
             $user->unsetRelation('propertyManager');
 
             return $portfolio;

@@ -49,59 +49,58 @@
                             <td class="px-4 py-2 border-b">Role_{{ $role->number }}</td>
                             <td class="px-4 py-2 border-b">
                                 <span class="role-name-display-{{ $role->id }}">{{ $role->name }}</span>
-                                <div class="role-name-edit-{{ $role->id }}" style="display: none;">
-                                    <form method="POST" action="{{ route('roles.update', $role) }}" id="edit-form-{{ $role->id }}">
-                                        @csrf
-                                        @method('PUT')
-                                        <input type="text" name="name" value="{{ $role->name }}" required
-                                               class="shadow appearance-none border rounded py-1 px-2 text-gray-700 w-full">
-                                    </form>
-                                </div>
+                                @unless($role->isProtected())
+                                    <div class="role-name-edit-{{ $role->id }}" style="display: none;">
+                                        <form method="POST" action="{{ route('roles.update', $role) }}" id="edit-form-{{ $role->id }}">
+                                            @csrf
+                                            @method('PUT')
+                                            <input type="text" name="name" value="{{ $role->name }}" required
+                                                   class="shadow appearance-none border rounded py-1 px-2 text-gray-700 w-full">
+                                        </form>
+                                    </div>
+                                @endunless
                             </td>
                             <td class="px-4 py-2 border-b">
-                                <div class="role-actions-view-{{ $role->id }} flex gap-2">
-                                    @php
-                                        $lastRole = $roles->sortByDesc('number')->first();
-                                        $canDelete = $role->number !== 1 && $role->id === $lastRole->id;
-                                    @endphp
-                                    @if($role->number !== 1)
-                                        <button type="button" onclick="editRole({{ $role->id }})" 
+                                @if($role->isProtected())
+                                    <span class="text-sm text-gray-400">System role</span>
+                                @else
+                                    <div class="role-actions-view-{{ $role->id }} flex gap-2">
+                                        @php
+                                            $lastRole = $roles->sortByDesc('number')->first();
+                                            $canDelete = $role->id === $lastRole->id;
+                                        @endphp
+                                        <button type="button" onclick="editRole({{ $role->id }})"
                                                 class="text-blue-500 hover:text-blue-700 text-sm font-medium">
                                             Edit
                                         </button>
-                                    @endif
-                                    @if($role->number === 1)
-                                        <button type="button" disabled 
-                                                class="text-gray-400 text-sm font-medium cursor-not-allowed">
-                                            Delete
-                                        </button>
-                                    @elseif($canDelete)
-                                        <form method="POST" action="{{ route('roles.destroy', $role) }}" class="inline"
-                                              onsubmit="return confirm('Are you sure you want to delete this role? This will remove it from all users.')">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="text-red-500 hover:text-red-700 text-sm font-medium">
+                                        @if($canDelete)
+                                            <form method="POST" action="{{ route('roles.destroy', $role) }}" class="inline"
+                                                  onsubmit="return confirm('Are you sure you want to delete this role? This will remove it from all users.')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="text-red-500 hover:text-red-700 text-sm font-medium">
+                                                    Delete
+                                                </button>
+                                            </form>
+                                        @else
+                                            <button type="button" disabled
+                                                    class="text-gray-400 text-sm font-medium cursor-not-allowed"
+                                                    title="Can only delete the last role">
                                                 Delete
                                             </button>
-                                        </form>
-                                    @else
-                                        <button type="button" disabled 
-                                                class="text-gray-400 text-sm font-medium cursor-not-allowed"
-                                                title="Can only delete the last role">
-                                            Delete
+                                        @endif
+                                    </div>
+                                    <div class="role-actions-edit-{{ $role->id }} flex gap-2" style="display: none;">
+                                        <button type="button" onclick="saveRole({{ $role->id }})"
+                                                class="text-green-500 hover:text-green-700 text-sm font-medium">
+                                            Save
                                         </button>
-                                    @endif
-                                </div>
-                                <div class="role-actions-edit-{{ $role->id }} flex gap-2" style="display: none;">
-                                    <button type="button" onclick="saveRole({{ $role->id }})" 
-                                            class="text-green-500 hover:text-green-700 text-sm font-medium">
-                                        Save
-                                    </button>
-                                    <button type="button" onclick="cancelEditRole({{ $role->id }})" 
-                                            class="text-gray-500 hover:text-gray-700 text-sm font-medium">
-                                        Cancel
-                                    </button>
-                                </div>
+                                        <button type="button" onclick="cancelEditRole({{ $role->id }})"
+                                                class="text-gray-500 hover:text-gray-700 text-sm font-medium">
+                                            Cancel
+                                        </button>
+                                    </div>
+                                @endif
                             </td>
                         </tr>
                     @empty
@@ -115,53 +114,46 @@
     </div>
 </div>
 
+@if($roles->contains(fn ($role) => ! $role->isProtected()))
 <script>
     const originalNames = {};
 
-    // Initialize original names on page load
     document.addEventListener('DOMContentLoaded', function() {
         @foreach($roles as $role)
-            @if($role->number !== 1)
+            @unless($role->isProtected())
                 originalNames[{{ $role->id }}] = '{{ addslashes($role->name) }}';
-            @endif
+            @endunless
         @endforeach
     });
 
     function editRole(roleId) {
-        // Store original name
         const displayElement = document.querySelector(`.role-name-display-${roleId}`);
         const inputElement = document.querySelector(`.role-name-edit-${roleId} input[name="name"]`);
         originalNames[roleId] = inputElement.value;
 
-        // Hide display, show edit form
         displayElement.style.display = 'none';
         document.querySelector(`.role-name-edit-${roleId}`).style.display = 'block';
 
-        // Hide view actions, show edit actions
         document.querySelector(`.role-actions-view-${roleId}`).style.display = 'none';
         document.querySelector(`.role-actions-edit-${roleId}`).style.display = 'flex';
 
-        // Focus on input
         inputElement.focus();
     }
 
     function cancelEditRole(roleId) {
-        // Restore original name
         const inputElement = document.querySelector(`.role-name-edit-${roleId} input[name="name"]`);
         inputElement.value = originalNames[roleId];
 
-        // Show display, hide edit form
         document.querySelector(`.role-name-display-${roleId}`).style.display = 'inline';
         document.querySelector(`.role-name-edit-${roleId}`).style.display = 'none';
 
-        // Show view actions, hide edit actions
         document.querySelector(`.role-actions-view-${roleId}`).style.display = 'flex';
         document.querySelector(`.role-actions-edit-${roleId}`).style.display = 'none';
     }
 
     function saveRole(roleId) {
-        const form = document.getElementById(`edit-form-${roleId}`);
-        form.submit();
+        document.getElementById(`edit-form-${roleId}`).submit();
     }
 </script>
+@endif
 @endsection

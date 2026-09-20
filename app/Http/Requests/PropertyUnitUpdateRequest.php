@@ -43,6 +43,7 @@ class PropertyUnitUpdateRequest extends FormRequest
 
         return [
             $this->uniqueSubAddressAfter($property, $unit->id),
+            $this->uniquePropertyNameAfter($property, $unit->id),
             function (Validator $validator) use ($property, $unit): void {
                 if ((int) $unit->property_id !== (int) $property->id) {
                     $validator->errors()->add('unit_name', 'This unit does not belong to the property.');

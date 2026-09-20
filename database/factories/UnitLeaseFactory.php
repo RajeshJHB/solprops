@@ -28,6 +28,8 @@ class UnitLeaseFactory extends Factory
             'manager_id' => null,
             'landlord_bank_account_id' => null,
             'tenant_id' => null,
+            'for_business' => false,
+            'business_name' => null,
             'rental_active' => false,
             'lease_start_date' => null,
             'lease_end_date' => null,

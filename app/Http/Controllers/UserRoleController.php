@@ -3,8 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsureRoleManager;
-use App\Http\Requests\UserPortfolioAssignRequest;
-use App\Models\RentalPortfolio;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -25,36 +23,13 @@ class UserRoleController extends Controller implements HasMiddleware
 
     public function index(): View
     {
-        $users = User::with(['roles', 'rentalPortfolios', 'activeRentalPortfolio'])
+        $users = User::with(['roles'])
             ->whereNotNull('email_verified_at')
             ->orderBy('name')
             ->get();
         $roles = Role::orderBy('number')->get();
 
         return view('user-roles.index', compact('users', 'roles'));
-    }
-
-    public function assignPortfolio(
-        UserPortfolioAssignRequest $request,
-        User $user,
-    ): RedirectResponse {
-        $portfolioId = $request->validated('active_rental_portfolio_id');
-
-        if ($portfolioId === null || $portfolioId === '') {
-            $user->forceFill(['active_rental_portfolio_id' => null])->save();
-        } else {
-            abort_unless(
-                $user->rentalPortfolios()->whereKey($portfolioId)->exists(),
-                422,
-                'That rental portfolio is not allocated to this user.'
-            );
-
-            $user->forceFill(['active_rental_portfolio_id' => $portfolioId])->save();
-        }
-
-        return redirect()
-            ->route('user-roles.index')
-            ->with('success', 'Active portfolio updated for '.$user->name.'.');
     }
 
     public function update(Request $request, User $user): RedirectResponse
@@ -93,14 +68,13 @@ class UserRoleController extends Controller implements HasMiddleware
             'users.*' => ['array'],
             'users.*.roles' => ['nullable', 'array'],
             'users.*.roles.*' => ['exists:roles,id'],
-            'users.*.active_rental_portfolio_id' => ['nullable', 'integer', 'exists:rental_portfolios,id'],
         ]);
 
         $roleManager = Role::where('number', 1)->first();
         $currentUserId = auth()->id();
 
         foreach ($request->users as $userId => $userData) {
-            $user = User::with('rentalPortfolios')->find($userId);
+            $user = User::query()->find($userId);
 
             if (! $user) {
                 continue;
@@ -125,28 +99,12 @@ class UserRoleController extends Controller implements HasMiddleware
             }
 
             $user->roles()->sync($requestedRoles);
-
-            if (array_key_exists('active_rental_portfolio_id', $userData)) {
-                $portfolioId = $userData['active_rental_portfolio_id'];
-
-                if ($portfolioId === null || $portfolioId === '') {
-                    $user->forceFill(['active_rental_portfolio_id' => null])->save();
-                } else {
-                    $allowed = $user->rentalPortfolios->contains(
-                        fn (RentalPortfolio $portfolio): bool => (int) $portfolio->id === (int) $portfolioId
-                    );
-
-                    if ($allowed) {
-                        $user->forceFill(['active_rental_portfolio_id' => (int) $portfolioId])->save();
-                    }
-                }
-            }
         }
 
         // Ensure at least one role manager exists after update
         User::ensureRoleManagerExists();
 
-        return redirect()->route('user-roles.index')->with('success', 'Roles and portfolios updated.');
+        return redirect()->route('user-roles.index')->with('success', 'User roles updated successfully.');
     }
 
     public function destroy(User $user): RedirectResponse

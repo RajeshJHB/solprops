@@ -8,7 +8,7 @@ class RoleUpdateRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isRoleManager() ?? false;
+        return $this->user()?->isRoleManager() && ! $this->route('role')?->isProtected();
     }
 
     public function rules(): array

@@ -33,6 +33,8 @@
             · Lease status: {{ $headerStatusLabel }}
         </p>
 
+        @include('units.partials.existing-active-lease')
+
         @if(session('success'))
             <div class="mb-4 rounded border border-cyan-200 bg-brand-soft px-4 py-3 text-sm">{{ session('success') }}</div>
         @endif
@@ -50,6 +52,13 @@
             <input type="hidden" name="premature_confirmed" id="deactivate-premature-confirmed" value="0">
         </form>
 
+        <form id="delete-lease" method="POST" action="{{ route('units.delete-lease', $unit) }}" class="hidden">
+            @csrf
+            @if($from ?? null)
+                <input type="hidden" name="from" value="{{ $from }}">
+            @endif
+        </form>
+
         <form method="POST" action="{{ route('units.update', $unit) }}" enctype="multipart/form-data" class="space-y-4">
             @csrf
             @method('PUT')
@@ -58,6 +67,7 @@
             @endif
             @include('units._form', [
                 'unit' => $unit,
+                'lease' => $lease ?? $unit->currentLease(),
                 'lockProperty' => true,
                 'property' => $unit->property,
                 'leaseMode' => $leaseMode ?? 'view',

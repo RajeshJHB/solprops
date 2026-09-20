@@ -14,7 +14,7 @@ trait ValidatesRentableProperty
     protected function physicalPropertyRules(): array
     {
         return [
-            'unit_name' => ['nullable', 'string', 'max:255'],
+            'unit_name' => ['required', 'string', 'max:255'],
             'unit_address' => ['required', 'string', 'max:255'],
             'unit_size' => ['nullable', 'string', 'max:50'],
             'bedrooms' => ['nullable', 'integer', 'min:0', 'max:50'],
@@ -70,6 +70,7 @@ trait ValidatesRentableProperty
             'kitchen' => $this->boolean('kitchen'),
             'open_plan' => $this->boolean('open_plan'),
             'unit_address' => $this->filled('unit_address') ? trim((string) $this->input('unit_address')) : null,
+            'unit_name' => $this->filled('unit_name') ? trim((string) $this->input('unit_name')) : null,
             'main_address' => $this->filled('main_address') ? trim((string) $this->input('main_address')) : null,
             'property_id' => $this->filled('property_id') ? $this->integer('property_id') : null,
         ]);
@@ -95,6 +96,33 @@ trait ValidatesRentableProperty
                 $validator->errors()->add(
                     'unit_address',
                     'This billing ref is already used on this building.',
+                );
+            }
+        };
+    }
+
+    protected function uniquePropertyNameAfter(?Property $building, ?int $ignoreUnitId = null): callable
+    {
+        return function (Validator $validator) use ($building, $ignoreUnitId): void {
+            $name = trim((string) $this->input('unit_name', ''));
+            $workspaceId = $this->user()?->activeWorkspaceId();
+            $mainAddress = $building?->building_address
+                ?: trim((string) $this->input('main_address', ''));
+
+            if ($name === '' || ! $workspaceId) {
+                return;
+            }
+
+            if (Unit::propertyNameIsTaken(
+                $workspaceId,
+                $name,
+                $building?->id,
+                $mainAddress !== '' ? $mainAddress : null,
+                $ignoreUnitId,
+            )) {
+                $validator->errors()->add(
+                    'unit_name',
+                    'This property name is already used at this main address.',
                 );
             }
         };

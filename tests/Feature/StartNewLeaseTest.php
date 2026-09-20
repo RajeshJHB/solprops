@@ -52,6 +52,8 @@ function startNewLeaseContext(): array
         'month_to_month_start_date' => '2026-07-01',
         'lease_deactivated' => true,
         'lease_deactivated_on' => '2026-07-15',
+        'for_business' => true,
+        'business_name' => 'Old Cafe',
         'rental_active' => false,
         'unit_custom_id' => '8',
     ]);
@@ -95,6 +97,8 @@ test('start new lease clears tenant dates attachments and rental fields', functi
         ->and($unit->month_to_month_start_date)->toBeNull()
         ->and($unit->lease_deactivated)->toBeFalse()
         ->and($unit->lease_deactivated_on)->toBeNull()
+        ->and($unit->for_business)->toBeFalse()
+        ->and($unit->business_name)->toBeNull()
         ->and($unit->rental_active)->toBeFalse()
         ->and($unit->unit_custom_id)->toBe('8')
         ->and($unit->leaseDocuments)->toHaveCount(0);
@@ -126,7 +130,8 @@ test('start new lease is blocked while the lease is still active', function () {
     $this->actingAs($user)
         ->get(route('units.edit', ['unit' => $unit, 'lease_mode' => 'edit']))
         ->assertSuccessful()
-        ->assertSee('Deactivate Lease');
+        ->assertSee('Deactivate Lease')
+        ->assertDontSee('Delete Lease');
 
     $this->actingAs($user)
         ->post(route('units.start-new-lease', $unit))

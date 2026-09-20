@@ -51,7 +51,7 @@ function leaseForWorkspace(PropertyManager $workspace): UnitLease
         ]);
 }
 
-test('assign roles active portfolio lists only that users rental portfolios and starts blank', function () {
+test('the assign roles page does not include an active portfolio column', function () {
     $admin = User::factory()->create();
     $admin->roles()->attach(Role::query()->where('number', AppRole::RoleManager->value)->first());
 
@@ -67,25 +67,17 @@ test('assign roles active portfolio lists only that users rental portfolios and 
     $allocated->unitLeases()->attach($lease->id);
     $allocated->assignUser($user, $admin);
 
-    RentalPortfolio::factory()->create([
-        'property_manager_id' => $workspace->id,
-        'name' => 'Other Portfolio',
-        'created_by' => $admin->id,
-    ]);
-
-    expect($user->fresh()->active_rental_portfolio_id)->toBeNull();
-
     $this->actingAs($admin->fresh(['roles']))
         ->get(route('user-roles.index'))
         ->assertSuccessful()
-        ->assertSee('Allocated Portfolio')
-        ->assertDontSee('Other Portfolio')
-        ->assertDontSee('User Workspace')
-        ->assertSee('name="users['.$user->id.'][active_rental_portfolio_id]"', false)
-        ->assertDontSee('selected>Allocated Portfolio', false);
+        ->assertSee('User Role Assignment')
+        ->assertSee($user->name)
+        ->assertDontSee('Active portfolio')
+        ->assertDontSee('name="users['.$user->id.'][active_rental_portfolio_id]"', false)
+        ->assertDontSee('Allocated Portfolio');
 });
 
-test('role manager can set a users active rental portfolio from allocated portfolios', function () {
+test('saving user roles does not change the users active portfolio', function () {
     $admin = User::factory()->create();
     $admin->roles()->attach(Role::query()->where('number', AppRole::RoleManager->value)->first());
 
@@ -100,6 +92,7 @@ test('role manager can set a users active rental portfolio from allocated portfo
     ]);
     $portfolio->unitLeases()->attach($lease->id);
     $portfolio->assignUser($user, $admin);
+    $user->forceFill(['active_rental_portfolio_id' => $portfolio->id])->save();
 
     $roleIds = $user->roles->pluck('id')->all();
 
@@ -108,7 +101,7 @@ test('role manager can set a users active rental portfolio from allocated portfo
             'users' => [
                 $user->id => [
                     'roles' => $roleIds,
-                    'active_rental_portfolio_id' => $portfolio->id,
+                    'active_rental_portfolio_id' => null,
                 ],
             ],
         ])
@@ -117,10 +110,16 @@ test('role manager can set a users active rental portfolio from allocated portfo
     expect($user->fresh()->active_rental_portfolio_id)->toBe($portfolio->id);
 });
 
-test('dashboard lets users select an active portfolio and shows available buildings and lease ids', function () {
+test('dashboard lets users select an active portfolio and lists building and property names', function () {
     $user = portfolioUser('Hidden Workspace Nick');
     $workspace = $user->propertyManager;
+    $workspace->forceFill(['display_name' => 'Acme Property Group'])->save();
     $lease = leaseForWorkspace($workspace);
+    $lease->property->forceFill([
+        'building_name' => 'River House',
+        'building_nick_name' => 'RH',
+    ])->save();
+    $lease->unit->forceFill(['unit_name' => 'Shop A'])->save();
 
     $portfolio = RentalPortfolio::factory()->create([
         'property_manager_id' => $workspace->id,
@@ -130,30 +129,38 @@ test('dashboard lets users select an active portfolio and shows available buildi
     $portfolio->unitLeases()->attach($lease->id);
     $portfolio->assignUser($user);
 
-    $this->actingAs($user->fresh(['roles']))
+    $this->actingAs($user->fresh(['roles', 'propertyManager']))
         ->get(route('dashboard'))
         ->assertSuccessful()
-        ->assertSee('Active portfolio')
+        ->assertSee('Property Manager')
+        ->assertSee($user->name)
+        ->assertSee('Portfolio')
         ->assertSee('Visible Rental Set')
-        ->assertSee('Select a portfolio to unlock its buildings and lease IDs')
-        ->assertSee('A Role Manager allocates portfolios')
-        ->assertSee('Select a portfolio above to access buildings and lease IDs')
+        ->assertSee('Building Name')
+        ->assertSee('Building Nickname')
+        ->assertSee('Property Name')
+        ->assertSee('Select a portfolio to see its buildings and properties')
+        ->assertDontSee('River House')
+        ->assertDontSee('Shop A')
         ->assertDontSee('— New portfolio —')
         ->assertDontSee('Create portfolio')
         ->assertDontSee('Delete portfolio')
-        ->assertDontSee('Hidden Workspace Nick');
+        ->assertDontSee('Hidden Workspace Nick')
+        ->assertDontSee('Acme Property Group');
 
     $user->forceFill(['active_rental_portfolio_id' => $portfolio->id])->save();
 
-    $this->actingAs($user->fresh(['roles', 'activeRentalPortfolio', 'rentalPortfolios']))
+    $this->actingAs($user->fresh(['roles', 'propertyManager', 'activeRentalPortfolio', 'rentalPortfolios']))
         ->get(route('dashboard'))
         ->assertSuccessful()
-        ->assertSee('Available in Visible Rental Set')
-        ->assertSee('Buildings')
-        ->assertSee('Lease IDs')
-        ->assertSee('Browse buildings')
-        ->assertSee('Browse lease IDs')
-        ->assertDontSee('Select a portfolio above to access buildings and lease IDs');
+        ->assertSee($user->name)
+        ->assertDontSee('Acme Property Group')
+        ->assertSee('River House')
+        ->assertSee('RH')
+        ->assertSee('Shop A')
+        ->assertDontSee('Select a portfolio to see its buildings and properties')
+        ->assertDontSee('Browse buildings')
+        ->assertDontSee('Browse lease IDs');
 });
 
 test('users can still manage their own portfolios via portfolio endpoints', function () {

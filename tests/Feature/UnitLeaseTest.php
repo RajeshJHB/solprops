@@ -38,7 +38,11 @@ function leaseManager(): array
         'unit_configuration' => UnitConfiguration::Single,
     ]);
     $landlord = Landlord::factory()->for($portfolio)->create();
-    $tenant = Tenant::factory()->for($portfolio)->create();
+    $tenant = Tenant::factory()->for($portfolio)->create([
+        'company_name' => null,
+        'company_registration_number' => null,
+        'tax_number' => null,
+    ]);
 
     return [$user->fresh(['propertyManager', 'roles']), $portfolio, $property, $landlord, $tenant];
 }
@@ -336,6 +340,110 @@ test('renewing a deactivated lease restores date based lease status', function (
         ->and($unit->rentalIdLabel())->toBe('Lease ID 1');
 
     Carbon::setTestNow();
+});
+
+test('a business lease stores the business name next to the tenant', function () {
+    [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
+    $unit = createLeaseUnit($user, $portfolio, $property, $landlord, $tenant);
+
+    $this->actingAs($user)
+        ->get(route('units.edit', ['unit' => $unit, 'lease_mode' => 'edit']))
+        ->assertSuccessful()
+        ->assertSee('For a business')
+        ->assertSee('Business name');
+
+    $this->actingAs($user)
+        ->put(route('units.update', $unit), [
+            'property_id' => $property->id,
+            'landlord_id' => $landlord->id,
+            'tenant_id' => $tenant->id,
+            'editing' => '1',
+            'for_business' => '1',
+            'business_name' => 'River Cafe',
+            'lease_start_date' => '2026-01-01',
+            'lease_end_date' => '2026-12-31',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $unit->refresh();
+
+    expect($unit->for_business)->toBeTrue()
+        ->and($unit->business_name)->toBe('River Cafe')
+        ->and($unit->occupantLabel())->toBe('River Cafe · '.$tenant->displayName());
+
+    expect($unit->currentLease()?->for_business)->toBeTrue()
+        ->and($unit->currentLease()?->business_name)->toBe('River Cafe')
+        ->and($unit->currentLease()?->invoiceAddressee())->toMatchArray([
+            'name' => 'River Cafe',
+            'person_name' => $tenant->displayName(),
+        ]);
+});
+
+test('a company tenant is not split below the business name', function () {
+    [$user, $portfolio, $property, $landlord] = leaseManager();
+    $tenant = Tenant::factory()->for($portfolio)->create([
+        'name' => 'Ivy',
+        'surname' => 'Invoice',
+        'company_name' => 'Harbour Stores Pty',
+        'company_registration_number' => '2020/111',
+        'tax_number' => null,
+    ]);
+    $unit = createLeaseUnit($user, $portfolio, $property, $landlord, $tenant, [
+        'unit_custom_id' => '32',
+        'lease_start_date' => '2026-01-01',
+        'lease_end_date' => '2026-12-31',
+        'for_business' => true,
+        'business_name' => 'Harbour Stores Pty',
+    ]);
+    $lease = $unit->currentLease()?->load('tenant');
+
+    expect($lease?->invoiceAddressee())->toMatchArray([
+        'name' => 'Harbour Stores Pty',
+        'person_name' => null,
+    ])
+        ->and($lease?->occupantLabel())->toBe('Harbour Stores Pty');
+});
+
+test('a business lease requires a business name', function () {
+    [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
+    $unit = createLeaseUnit($user, $portfolio, $property, $landlord, $tenant);
+
+    $this->actingAs($user)
+        ->from(route('units.edit', $unit))
+        ->put(route('units.update', $unit), [
+            'property_id' => $property->id,
+            'landlord_id' => $landlord->id,
+            'tenant_id' => $tenant->id,
+            'editing' => '1',
+            'for_business' => '1',
+            'business_name' => '',
+        ])
+        ->assertRedirect(route('units.edit', $unit))
+        ->assertSessionHasErrors('business_name');
+});
+
+test('unchecking for a business clears the business name', function () {
+    [$user, $portfolio, $property, $landlord, $tenant] = leaseManager();
+    $unit = createLeaseUnit($user, $portfolio, $property, $landlord, $tenant, [
+        'for_business' => true,
+        'business_name' => 'Old Shop',
+    ]);
+
+    $this->actingAs($user)
+        ->put(route('units.update', $unit), [
+            'property_id' => $property->id,
+            'landlord_id' => $landlord->id,
+            'tenant_id' => $tenant->id,
+            'editing' => '1',
+            'for_business' => '0',
+            'business_name' => 'Old Shop',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($unit->fresh()->for_business)->toBeFalse()
+        ->and($unit->fresh()->business_name)->toBeNull();
 });
 
 test('month to month requires its own start date', function () {
